@@ -51,6 +51,7 @@ window.SahibDesktop=(()=>{
     const choice=prefs.alerts.perPrayer[name]||{},mode=choice.mode||(choice.alert===false||choice.sound===false?'off':'chime');if(mode==='off')continue;
     if(mode==='adhan'&&prefs.alerts.atTime){const kind=name==='Fajr'?'fajr':'standard';if(!(kind in sounds))sounds[kind]=await sound(kind,prefs);}
     const add=(kind,time)=>{if(time<=now)return;alerts.push({id:`prayer:${day.date}:${name}:${kind}`,at:time,title:`${ar()?'صاحب':'Sahib'} · ${label}`,body:kind==='time'?`${label} · ${clock}`:text(`${label} in ${prefs.alerts.leadMinutes} minutes · ${clock}`,`${label} بعد ${prefs.alerts.leadMinutes} دقيقة · ${clock}`),sound:kind==='lead'?'chime':mode==='adhan'?sounds[name==='Fajr'?'fajr':'standard']:'chime',volume:prefs.alerts.volume,notify:!!prefs.alerts.notify});};
+    if(isLinuxDesktopUA()){alerts.push(...planDiscreteAlerts({prefs,dayDate:day.date,name,label,clock,at,now,ar:ar(),enteredSound:mode==='adhan'?sounds[name==='Fajr'?'fajr':'standard']:'chime'}));continue;}
     if(prefs.alerts.atTime)add('time',at);
     add('lead',at-Math.max(1,prefs.alerts.leadMinutes||10)*60000);
    }

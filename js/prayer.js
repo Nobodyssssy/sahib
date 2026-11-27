@@ -80,6 +80,8 @@ const PRAYER_DEFAULT_PREFS = {
   alerts: {
     enabled: false,
     leadMinutes: 10,
+    approachTone: false,
+    elapsedMinutes: 0,
     atTime: true,
     notify: false,
     sound: true,
@@ -220,6 +222,8 @@ function _normalizePrayerPrefs(raw){
   out.alerts.sound = !!alerts.sound;
   const lead = Number(alerts.leadMinutes);
   if(Number.isFinite(lead)) out.alerts.leadMinutes = Math.max(1, Math.min(120, Math.round(lead)));
+  out.alerts.approachTone = !!alerts.approachTone;
+  out.alerts.elapsedMinutes = [5, 10, 15, 20, 30].includes(Number(alerts.elapsedMinutes)) ? Number(alerts.elapsedMinutes) : 0;
   const vol = Number(alerts.volume);
   if(Number.isFinite(vol)) out.alerts.volume = Math.max(0, Math.min(1, vol));
   if(alerts.audio && typeof alerts.audio === 'object'){
@@ -1120,4 +1124,33 @@ function formatCountdownClock(totalSeconds){
     m: String(m).padStart(2, '0'),
     s: String(sec).padStart(2, '0')
   };
+}
+
+
+/* Linux desktop only: discrete prayer alerts (quiet -> approaching -> entered -> elapsed).
+   approaching (T-lead): one notification, silent unless "approach tone" is on.
+   entered (T): notification + chime/adhan.  elapsed (T+N, optional): one silent notification. */
+function isLinuxDesktopUA(ua){
+  const s = ua === undefined ? (typeof navigator !== 'undefined' ? navigator.userAgent : '') : ua;
+  return /Linux/.test(s) && !/Android/.test(s);
+}
+
+function planDiscreteAlerts(o){
+  const a = o.prefs.alerts, ar = !!o.ar, minute = 60000;
+  const lead = Math.max(1, a.leadMinutes || 10), after = a.elapsedMinutes || 0;
+  const id = kind => `prayer:${o.dayDate}:${o.name}:${kind}`;
+  const title = `${ar ? 'صاحب' : 'Sahib'} · ${o.label}`;
+  const notify = !!a.notify, volume = a.volume;
+  const out = [];
+  const add = (kind, at, body, sound) => {
+    if(at <= o.now || (!notify && sound === 'off')) return;
+    out.push({ id: id(kind), at, title, body, sound, volume, notify });
+  };
+  add('lead', o.at - lead * minute,
+    ar ? `${o.label} بعد ${lead} دقيقة · ${o.clock}` : `${o.label} in ${lead} minutes · ${o.clock}`,
+    a.approachTone ? 'chime' : 'off');
+  if(a.atTime) add('time', o.at, `${o.label} · ${o.clock}`, o.enteredSound);
+  if(after > 0) add('elapsed', o.at + after * minute,
+    ar ? `${o.label} منذ ${after} دقيقة · ${o.clock}` : `${o.label} began ${after} minutes ago · ${o.clock}`, 'off');
+  return out;
 }

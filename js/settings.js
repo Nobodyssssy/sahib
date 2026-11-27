@@ -651,6 +651,27 @@ async function _alertsHTML(){
               <button type="button" class="switch ${a.atTime ? 'on' : ''}" data-alert-switch="atTime" role="switch" aria-checked="${a.atTime}" onclick="togglePrayerAlertSetting('atTime')" aria-label="Reminder when the prayer enters"></button>
             </div>
           </div>
+          ${(window.SahibDesktop?.available && isLinuxDesktopUA()) ? `
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <div class="settings-row-title">Soft tone when approaching</div>
+              <div class="settings-row-desc">Play a short tone with the lead-time notification. Off by default.</div>
+            </div>
+            <div class="settings-row-actions">
+              <button type="button" class="switch ${a.approachTone ? 'on' : ''}" data-alert-switch="approachTone" role="switch" aria-checked="${!!a.approachTone}" onclick="togglePrayerAlertSetting('approachTone')" aria-label="Soft tone when approaching"></button>
+            </div>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <div class="settings-row-title">Reminder after the prayer began</div>
+              <div class="settings-row-desc">One silent notification some minutes after the prayer entered.</div>
+            </div>
+            <div class="settings-row-actions">
+              <select class="fse" style="width:auto" onchange="setAlertElapsed(this.value)" aria-label="Reminder after the prayer began">
+                ${[0, 5, 10, 15, 20, 30].map(m => `<option value="${m}" ${(a.elapsedMinutes || 0) === m ? 'selected' : ''}>${m ? m + ' min after' : 'Off'}</option>`).join('')}
+              </select>
+            </div>
+          </div>` : ''}
         </div>
       </section>
 
@@ -913,6 +934,10 @@ async function togglePrayerAlertSetting(field){
 async function setAlertLead(value){
   const minutes = Math.max(1, Math.min(120, Math.round(Number(value) || 10)));
   await savePrayerPrefs({ alerts: { leadMinutes: minutes } });
+}
+
+async function setAlertElapsed(value){
+  await savePrayerPrefs({ alerts: { elapsedMinutes: Number(value) || 0 } });
 }
 
 async function onSoundVolumeChange(value){
