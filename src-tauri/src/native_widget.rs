@@ -1055,14 +1055,9 @@ unsafe fn paint(hwnd: HWND, label: &str, app: &tauri::AppHandle) {
             )
         })
     };
-    let seconds = at.map(|t| ((t - widget_now_ms()) / 1000).max(0));
-    let countdown = seconds
-        .map(|s| {
-            if show_seconds {
-                format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
-            } else {
-                format!("{:02}:{:02}", s / 3600, s / 60 % 60)
-            }
+    let countdown = at
+        .map(|t| {
+            crate::countdown::format(t - widget_now_ms(), show_seconds, if ar { "الآن" } else { "Now" })
         })
         .unwrap_or("—".into());
     if awq {

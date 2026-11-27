@@ -1093,6 +1093,23 @@ function formatCountdown(minutes){
   return `${h}h ${m}m`;
 }
 
+/* Countdown display. Seconds round UP so the clock never reads 00:00 before the prayer time.
+   >= 10 min: HH:MM[:SS] (clock) | 1-10 min: m:ss (minsec) | < 1 min: seconds (sec) | at/after T: now */
+function formatCountdownDisplay(remainingMs, opts){
+  const o = opts || {};
+  const pad = n => String(n).padStart(2, '0');
+  if(!Number.isFinite(remainingMs) || remainingMs <= 0){
+    return { mode: 'now', text: o.name ? `Now · ${o.name}` : 'Now', h: '', m: '', s: '' };
+  }
+  const secs = Math.ceil(remainingMs / 1000);
+  const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), sec = secs % 60;
+  if(secs >= 600){
+    return { mode: 'clock', text: o.showSeconds === false ? `${pad(h)}:${pad(m)}` : `${pad(h)}:${pad(m)}:${pad(sec)}`, h: pad(h), m: pad(m), s: pad(sec) };
+  }
+  if(secs >= 60) return { mode: 'minsec', text: `${m}:${pad(sec)}`, h: '', m: String(m), s: pad(sec) };
+  return { mode: 'sec', text: `${secs}s`, h: '', m: '', s: `${secs}s` };
+}
+
 function formatCountdownClock(totalSeconds){
   const s = Math.max(0, Math.round(totalSeconds));
   const h = Math.floor(s / 3600);

@@ -1,4 +1,6 @@
 mod audio;
+#[cfg_attr(not(feature = "native-widget-experiment"), allow(dead_code))]
+mod countdown;
 #[cfg(feature = "native-widget-experiment")]
 mod experiment;
 #[cfg(feature = "native-widget-experiment")]

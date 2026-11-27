@@ -311,11 +311,20 @@ const PrayerWidget = (() => {
     const next = schedule.next;
     const prefs = inst.prefs;
     const remaining = Math.max(0, next.date.getTime() - now.getTime());
-    const clock = formatCountdownClock(remaining / 1000);
-
+    /* First minute after a prayer begins: explicit "Now" state instead of jumping straight to the next countdown. */
+    const justEntered = !!(schedule.entered && schedule.prev && now.getTime() - schedule.prev.date.getTime() < 60000);
+    const clock = justEntered
+      ? formatCountdownDisplay(0, { name: schedule.prev.name })
+      : formatCountdownDisplay(remaining);
+    const units = inst.root.querySelectorAll('.pw-countdown-unit, .pw-countdown-sep');
+    if(units.length === 5){
+      const show = { clock: [1, 1, 1, 1, 1], minsec: [0, 0, 1, 1, 1], sec: [0, 0, 0, 0, 1], now: [0, 0, 0, 0, 1] }[clock.mode];
+      units.forEach((el, i) => { el.style.display = show[i] ? '' : 'none'; });
+    }
     _set(inst, 'h', clock.h);
     _set(inst, 'm', clock.m);
-    _set(inst, 's', clock.s);
+    _set(inst, 's', clock.mode === 'now' ? 'Now' : clock.s);
+    if(clock.mode === 'now') inst.root.setAttribute('data-pw-now', schedule.prev.name); else inst.root.removeAttribute('data-pw-now');
     _set(inst, 'next-name', next.name);
     _set(inst, 'next-ar', PRAYER_NAMES_AR[next.name] || '');
     const nextTimeText = formatPrayerTime(next.tomorrow && inst.nextDay ? inst.nextDay.timings[next.name] : inst.today.timings[next.name], prefs.timeFormat);
@@ -330,6 +339,8 @@ const PrayerWidget = (() => {
     if(inst.options.variant === 'garden'){
       _set(inst, 'period', `${next.tomorrow ? 'Tomorrow · ' : ''}${next.name} · ${nextTimeText}${next.estimated ? ' · estimated' : ''}`);
     }
+
+    if(clock.mode === 'now') _set(inst, 'period', clock.text);
 
     const progress = inst.root.querySelector('[data-pw="progress"]');
     if(progress) progress.style.width = `${Math.round(schedule.progress * 100)}%`;
