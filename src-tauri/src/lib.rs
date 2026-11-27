@@ -13,9 +13,17 @@ mod panel_perf;
 mod placement;
 mod scheduler;
 mod session_timer;
+#[cfg(windows)]
+mod taskbar;
+#[cfg(not(windows))]
+#[path = "taskbar_stub.rs"]
 mod taskbar;
 #[cfg(feature = "native-widget-experiment")]
 mod taskbar_host;
+#[cfg(windows)]
+mod widget_watch;
+#[cfg(not(windows))]
+#[path = "widget_watch_stub.rs"]
 mod widget_watch;
 use audio::{AudioJob, NativeAudio};
 use scheduler::Schedule;
@@ -435,12 +443,12 @@ fn apply_rich_widget(app: &tauri::AppHandle, p: &DesktopPrefs) {
                 let _ = w.hide();
                 state.widget_diagnostics.lock().unwrap().operation("hide");
             }
-            if let Ok(handle) = w.hwnd() {
+            if let Some(handle) = hwnd_of(&w) {
                 state.widget_diagnostics.lock().unwrap().record(
                     &state.file,
                     label,
                     "taskbar-rebuilding",
-                    widget_watch::observe(handle.0 as isize),
+                    widget_watch::observe(handle),
                     &view,
                     "wait-for-shell",
                 );
@@ -545,7 +553,7 @@ fn apply_rich_widget(app: &tauri::AppHandle, p: &DesktopPrefs) {
             let _ = app.emit_to(label, "sahib:desktop-state", ());
         }
         let fullscreen =
-            docked && taskbar::fullscreen(monitor, w.hwnd().map(|h| h.0 as isize).unwrap_or(0));
+            docked && taskbar::fullscreen(monitor, hwnd_of(&w).unwrap_or(0));
         let auto_hidden = docked
             && !view.expanded
             && bar
@@ -563,12 +571,12 @@ fn apply_rich_widget(app: &tauri::AppHandle, p: &DesktopPrefs) {
                 let _ = w.hide();
                 state.widget_diagnostics.lock().unwrap().operation("hide");
             }
-            if let Ok(handle) = w.hwnd() {
+            if let Some(handle) = hwnd_of(&w) {
                 state.widget_diagnostics.lock().unwrap().record(
                     &state.file,
                     label,
                     reason,
-                    widget_watch::observe(handle.0 as isize),
+                    widget_watch::observe(handle),
                     &view,
                     "suppressed",
                 );
@@ -589,9 +597,8 @@ fn apply_rich_widget(app: &tauri::AppHandle, p: &DesktopPrefs) {
             let _ = w.show();
             state.widget_diagnostics.lock().unwrap().operation("show");
         }
-        if let Ok(handle) = w.hwnd() {
-            let handle = handle.0 as isize;
-            let observation = widget_watch::observe(handle);
+        if let Some(handle) = hwnd_of(&w) {
+                        let observation = widget_watch::observe(handle);
             let reason = if observation.cloaked != 0 {
                 "virtual-desktop-cloaked"
             } else if observation.covered_by_taskbar {
@@ -1813,11 +1820,20 @@ pub fn run() {
         });
 }
 
+#[cfg(windows)]
+fn hwnd_of(w: &tauri::WebviewWindow) -> Option<isize> {
+    w.hwnd().ok().map(|h| h.0 as isize)
+}
+#[cfg(not(windows))]
+fn hwnd_of(_w: &tauri::WebviewWindow) -> Option<isize> {
+    None
+}
+
 static HEADLESS_RETIREMENT: AtomicBool = AtomicBool::new(false);
 static SHUTDOWN_READY: AtomicBool = AtomicBool::new(false);
 
 fn retire_webview(window: &tauri::WebviewWindow) -> tauri::Result<()> {
-    HEADLESS_RETIREMENT.store(window.app_handle().windows().len() == 1, Ordering::Release);
+    HEADLESS_RETIREMENT.store(window.app_handle().webview_windows().len() == 1, Ordering::Release);
     let result = window.destroy();
     if result.is_err() {
         HEADLESS_RETIREMENT.store(false, Ordering::Release);

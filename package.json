@@ -8,6 +8,7 @@
     "desktop:prepare": "node tools/prepare-desktop.mjs",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build --bundles nsis -- --locked",
+    "desktop:build:linux": "tauri build --bundles deb,appimage -- --locked --no-default-features --features brand-preview",
     "desktop:test": "cargo test --locked --manifest-path src-tauri/Cargo.toml",
     "predesktop:test": "node tools/prepare-desktop.mjs",
     "desktop:acceptance": "node tools/desktop-acceptance.mjs",

@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+#[cfg(windows)]
 #[repr(C)]
 struct WindowsZone {
     bias: i32,
@@ -11,10 +12,12 @@ struct WindowsZone {
     daylight_date: [u16; 8],
     daylight_bias: i32,
 }
+#[cfg(windows)]
 #[link(name = "kernel32")]
 extern "system" {
     fn GetTimeZoneInformation(info: *mut WindowsZone) -> u32;
 }
+#[cfg(windows)]
 pub fn zone_signature() -> String {
     let mut info: WindowsZone = unsafe { std::mem::zeroed() };
     let status = unsafe { GetTimeZoneInformation(&mut info) };
@@ -22,6 +25,26 @@ pub fn zone_signature() -> String {
         "{status}:{}:{}:{}:{:?}:{:?}",
         info.bias, info.standard_bias, info.daylight_bias, info.standard, info.daylight
     )
+}
+
+/// Changes when the system time zone changes: the IANA name behind /etc/localtime, else the file bytes.
+#[cfg(not(windows))]
+pub fn zone_signature() -> String {
+    if let Ok(tz) = std::env::var("TZ") {
+        if !tz.is_empty() {
+            return format!("env:{tz}");
+        }
+    }
+    if let Ok(target) = std::fs::read_link("/etc/localtime") {
+        return format!("link:{}", target.display());
+    }
+    if let Ok(name) = std::fs::read_to_string("/etc/timezone") {
+        return format!("name:{}", name.trim());
+    }
+    match std::fs::read("/etc/localtime") {
+        Ok(bytes) => format!("file:{}:{:x}", bytes.len(), bytes.iter().fold(0u64, |h, b| h.wrapping_mul(131).wrapping_add(*b as u64))),
+        Err(_) => "unknown".into(),
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

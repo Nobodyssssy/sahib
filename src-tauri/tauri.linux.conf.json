@@ -1,0 +1,23 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": [
+      "deb",
+      "appimage"
+    ],
+    "icon": [
+      "../branding/sahib-0.2.4/icon-32.png",
+      "../branding/sahib-0.2.4/icon-128.png",
+      "../branding/sahib-0.2.4/icon-256.png",
+      "../branding/sahib-0.2.4/pwa-512.png"
+    ],
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libayatana-appindicator3-1"
+        ]
+      }
+    }
+  }
+}
