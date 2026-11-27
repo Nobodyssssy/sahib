@@ -1,6 +1,7 @@
 #!/bin/bash
 # Linux tray check: starts Sahib with no window (startMinimized) in an isolated data dir and
 # verifies that the Rust scheduler fires a D-Bus notification and plays audio on its own.
+# Run `node tools/prepare-desktop.mjs` first: cargo embeds dist/ and does not refresh it.
 # Needs a binary built with the desktop-qa feature (it lets the seeded alerts survive the WebView schedule sync):
 #   cd src-tauri && cargo build --release --locked --no-default-features --features brand-preview,desktop-qa
 # Usage: tools/qa/linux-tray-check.sh [path-to-sahib-desktop]   (needs a graphical session)
@@ -20,7 +21,7 @@ json.dump({
   "schedule": {"alerts": [
     {"id": "t-approach", "at": now + 20000, "title": "Sahib test: approaching", "body": "notification, no sound", "sound": "off", "volume": 0.0, "notify": True},
     {"id": "t-entered", "at": now + 32000, "title": "Sahib test: entered", "body": "adhan while no window exists", "sound": "azhar", "volume": 0.1, "notify": True}],
-    "prayers": [], "location": "", "language": "en", "theme": {}, "validUntil": now + 3 * 86400000, "widgetDays": []},
+    "prayers": [{"name": "Asr", "nameAr": "العصر", "at": now + 120000, "clock": "15:30"}], "leadMinutes": 10, "location": "", "language": "en", "theme": {}, "validUntil": now + 3 * 86400000, "widgetDays": []},
   "fired": {}, "timer": {"seconds": 0, "deadline": 0, "repeat": False, "focus": False, "finished": False}}, open(sys.argv[1], "w"))
 PY
 dbus-monitor "interface='org.freedesktop.Notifications',member='Notify'" > "$WORK/dbus.txt" 2>&1 &
@@ -38,10 +39,11 @@ for o in json.load(sys.stdin):
 sys.exit(1)"; then STREAM="seen at t=${i}s"; break; fi
 done
 sleep 2
+echo "plasmoid snapshot (widget-state.json):"; cat "$XDG_DATA_HOME/sahib/widget-state.json" 2>&1; echo
 ALIVE=no; kill -0 "$APP" 2>/dev/null && ALIVE=yes
 kill "$APP" "$MON" 2>/dev/null
 echo "app alive: $ALIVE"
 echo "audio stream from sahib-desktop: $STREAM"
 echo "notifications received on D-Bus:"; grep -E 'string "Sahib test' "$WORK/dbus.txt" | sort -u
-echo "app log tail:"; tail -5 "$WORK/app.log"
+echo "app log tail:"; tail -8 "$WORK/app.log"
 [ -n "${KEEP:-}" ] && echo "kept $WORK" || rm -rf "$WORK"

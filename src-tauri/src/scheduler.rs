@@ -99,6 +99,8 @@ pub struct Schedule {
     pub valid_until: i64,
     #[serde(default)]
     pub widget_days: Vec<WidgetDay>,
+    #[serde(default)]
+    pub lead_minutes: i64,
 }
 
 // A persisted ledger prevents replay after refresh/restart. Old alerts are never burst-played.

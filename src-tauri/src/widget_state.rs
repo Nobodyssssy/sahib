@@ -1,0 +1,132 @@
+//! Snapshot for the KDE panel plasmoid: ~/.local/share/sahib/widget-state.json (Linux only at runtime).
+//! The plasmoid computes the countdown itself from `next.at`; this file only changes when the
+//! next prayer, phase or adhkar progress changes, plus a heartbeat so the plasmoid can spot a dead app.
+use crate::scheduler::{Moment, Schedule};
+use serde_json::{json, Value};
+
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Progress {
+    pub morning: (u32, u32),
+    pub evening: (u32, u32),
+}
+
+const ENTERED_MS: i64 = 10 * 60_000;
+const PRAYERS: [&str; 5] = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
+
+/// Returns (state, change key). The key excludes `updatedAt`, so equal keys need no rewrite.
+pub fn build(now: i64, schedule: &Schedule, progress: Progress) -> (Value, String) {
+    let next: Option<&Moment> = schedule.prayers.iter().filter(|p| p.at > now).min_by_key(|p| p.at);
+    let entered: Option<&Moment> = schedule
+        .widget_days
+        .iter()
+        .flat_map(|d| d.prayers.iter())
+        .filter(|p| PRAYERS.contains(&p.name.as_str()) && p.at <= now && now - p.at < ENTERED_MS)
+        .max_by_key(|p| p.at);
+    let lead_ms = if schedule.lead_minutes > 0 { schedule.lead_minutes } else { 10 } * 60_000;
+    let phase = if entered.is_some() {
+        "entered"
+    } else if next.is_some_and(|n| n.at - now <= lead_ms) {
+        "approaching"
+    } else {
+        "quiet"
+    };
+    let moment = |m: &Moment| json!({"name": m.name, "nameAr": m.name_ar, "at": m.at, "clock": m.clock});
+    let value = json!({
+        "version": 1,
+        "updatedAt": now,
+        "language": schedule.language,
+        "phase": phase,
+        "leadMinutes": lead_ms / 60_000,
+        "next": next.map(moment),
+        "entered": entered.map(moment),
+        "adhkar": {
+            "morning": {"done": progress.morning.0, "total": progress.morning.1},
+            "evening": {"done": progress.evening.0, "total": progress.evening.1},
+        },
+    });
+    let key = format!(
+        "{phase}|{:?}|{:?}|{}|{:?}",
+        next.map(|n| (&n.name, n.at)),
+        entered.map(|n| (&n.name, n.at)),
+        schedule.language,
+        progress
+    );
+    (value, key)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scheduler::WidgetDay;
+
+    const T: i64 = 1_800_000_000_000;
+    const MIN: i64 = 60_000;
+    fn moment(name: &str, at: i64) -> Moment {
+        Moment { name: name.into(), name_ar: name.into(), at, clock: "12:00".into() }
+    }
+    fn schedule(lead: i64) -> Schedule {
+        Schedule {
+            prayers: vec![moment("Asr", T), moment("Maghrib", T + 180 * MIN)],
+            widget_days: vec![WidgetDay {
+                prayers: vec![moment("Dhuhr", T - 200 * MIN), moment("Sunrise", T - 10 * MIN), moment("Asr", T)],
+                ..Default::default()
+            }],
+            lead_minutes: lead,
+            language: "en".into(),
+            ..Default::default()
+        }
+    }
+    fn phase(now: i64, lead: i64) -> String {
+        build(now, &schedule(lead), Progress::default()).0["phase"].as_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn quiet_then_approaching_then_entered_then_quiet() {
+        assert_eq!(phase(T - 11 * MIN, 10), "quiet");
+        assert_eq!(phase(T - 10 * MIN, 10), "approaching");
+        assert_eq!(phase(T - 1, 10), "approaching");
+        assert_eq!(phase(T, 10), "entered");
+        assert_eq!(phase(T + 9 * MIN, 10), "entered");
+        assert_eq!(phase(T + 10 * MIN, 10), "quiet");
+    }
+
+    #[test]
+    fn lead_minutes_follow_the_schedule_and_default_to_ten() {
+        assert_eq!(phase(T - 60 * MIN, 120), "approaching");
+        assert_eq!(build(T - 60 * MIN, &schedule(0), Progress::default()).0["leadMinutes"], 10);
+    }
+
+    #[test]
+    fn sunrise_never_counts_as_an_entered_prayer() {
+        assert_eq!(phase(T - 10 * MIN + 1, 1), "quiet");
+    }
+
+    #[test]
+    fn next_prayer_is_the_first_future_one_and_progress_is_included() {
+        let p = Progress { morning: (3, 7), evening: (0, 5) };
+        let (v, _) = build(T - 5 * MIN, &schedule(10), p);
+        assert_eq!(v["next"]["name"], "Asr");
+        assert_eq!(v["next"]["at"], T);
+        assert_eq!(v["adhkar"]["morning"]["done"], 3);
+        assert_eq!(v["adhkar"]["evening"]["total"], 5);
+        let (after, _) = build(T + 20 * MIN, &schedule(10), p);
+        assert_eq!(after["next"]["name"], "Maghrib");
+    }
+
+    #[test]
+    fn key_ignores_time_but_tracks_phase_and_progress() {
+        let s = schedule(10);
+        let a = build(T - 30 * MIN, &s, Progress::default()).1;
+        let b = build(T - 29 * MIN, &s, Progress::default()).1;
+        assert_eq!(a, b);
+        assert_ne!(a, build(T - 5 * MIN, &s, Progress::default()).1);
+        assert_ne!(a, build(T - 30 * MIN, &s, Progress { morning: (1, 7), evening: (0, 0) }).1);
+    }
+
+    #[test]
+    fn empty_schedule_has_no_next() {
+        let (v, _) = build(T, &Schedule::default(), Progress::default());
+        assert!(v["next"].is_null());
+        assert_eq!(v["phase"], "quiet");
+    }
+}

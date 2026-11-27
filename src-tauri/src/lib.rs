@@ -12,6 +12,8 @@ mod native_widget;
 mod panel_perf;
 mod placement;
 mod scheduler;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod widget_state;
 mod session_timer;
 #[cfg(windows)]
 mod taskbar;
@@ -151,6 +153,7 @@ struct DesktopState {
     creating_widgets: AtomicBool,
     timer_popup_pending: AtomicBool,
     widget_diagnostics: Mutex<widget_watch::Diagnostics>,
+    adhkar_progress: Mutex<widget_state::Progress>,
 }
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -880,6 +883,18 @@ fn desktop_sync_schedule(
     Ok(())
 }
 #[tauri::command]
+fn desktop_adhkar_progress(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    morning: (u32, u32),
+    evening: (u32, u32),
+) -> Result<(), String> {
+    require_main(&window)?;
+    *app.state::<DesktopState>().adhkar_progress.lock().map_err(|e| e.to_string())? =
+        widget_state::Progress { morning, evening };
+    Ok(())
+}
+#[tauri::command]
 async fn desktop_set_preferences(
     window: tauri::WebviewWindow,
     app: tauri::AppHandle,
@@ -1373,6 +1388,37 @@ fn desktop_open_url(
         .map_err(|e| e.to_string())
 }
 
+/// Writes the plasmoid snapshot when it changes (plus a 60 s heartbeat). Atomic: temp file then rename.
+#[cfg(target_os = "linux")]
+fn publish_widget_state(app: &tauri::AppHandle, now: i64, last_key: &mut String, last_write: &mut i64) {
+    let state = app.state::<DesktopState>();
+    let progress = *state.adhkar_progress.lock().unwrap();
+    let (value, key) = {
+        let d = state.disk.lock().unwrap();
+        widget_state::build(now, &d.schedule, progress)
+    };
+    if key == *last_key && now - *last_write < 60_000 {
+        return;
+    }
+    let Ok(dir) = app.path().data_dir().map(|p| p.join("sahib")) else { return };
+    let write = || -> std::io::Result<()> {
+        fs::create_dir_all(&dir)?;
+        let tmp = dir.join("widget-state.json.tmp");
+        fs::write(&tmp, serde_json::to_vec(&value)?)?;
+        fs::rename(tmp, dir.join("widget-state.json"))
+    };
+    match write() {
+        Ok(()) => {
+            *last_key = key;
+            *last_write = now;
+        }
+        Err(e) => {
+            *last_write = now;
+            eprintln!("[widget-state] {e}");
+        }
+    }
+}
+
 fn start_scheduler(app: tauri::AppHandle) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let mut refresh_at = 0;
@@ -1388,6 +1434,8 @@ fn start_scheduler(app: tauri::AppHandle) -> std::thread::JoinHandle<()> {
         let mut clock_tick = Instant::now();
         let mut wall = now_ms();
         let mut last_tooltip = None;
+        #[cfg(target_os = "linux")]
+        let (mut last_widget_key, mut last_widget_write) = (String::new(), 0i64);
         while !widget_watch::STOPPING.load(Ordering::Acquire) {
             if widget_watch::quiescing() {
                 std::thread::sleep(Duration::from_millis(100));
@@ -1537,6 +1585,8 @@ fn start_scheduler(app: tauri::AppHandle) -> std::thread::JoinHandle<()> {
                 }
                 let _ = app.emit("sahib:desktop-alert", &event);
             }
+            #[cfg(target_os = "linux")]
+            publish_widget_state(&app, now, &mut last_widget_key, &mut last_widget_write);
             if now >= refresh_at {
                 let _ = app.emit_to("main", "sahib:refresh-schedule", ());
                 #[cfg(feature = "native-widget-experiment")]
@@ -1578,6 +1628,7 @@ pub fn run() {
             desktop_timer,
             desktop_timer_audio,
             desktop_sync_schedule,
+            desktop_adhkar_progress,
             desktop_set_preferences,
             desktop_show_main,
             desktop_hide_widget,
@@ -1618,6 +1669,7 @@ pub fn run() {
                 creating_widgets: AtomicBool::new(false),
                 timer_popup_pending: AtomicBool::new(false),
                 widget_diagnostics: Mutex::new(widget_watch::Diagnostics::default()),
+                adhkar_progress: Mutex::new(widget_state::Progress::default()),
             });
             #[cfg(feature = "native-widget-experiment")]
             app.manage(experiment::State::default());

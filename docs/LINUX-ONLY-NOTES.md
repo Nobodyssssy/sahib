@@ -13,4 +13,8 @@ Branch `codex/linux-tauri`. Everything below was built for Linux first. Items ma
 | NVIDIA/Wayland blank-window fix `WEBKIT_DISABLE_DMABUF_RENDERER=1` (**Linux only**) | `src-tauri/src/main.rs` | n/a |
 | QA scripts for hidden-window tray, notification, adhan and single-instance | `tools/qa/linux-tray-check.sh`, `tools/qa/linux-instance-check.sh`, `desktop-qa` env `SAHIB_QA_KEEP_SCHEDULE` | n/a |
 
-Later milestones (plasmoid, PKGBUILD, CI, diagnostics page) will be added to this list as they land.
+| Plasma 6 panel widget "Sahib Next Prayer" (**Linux only**) | `packaging/plasma/org.sahib.nextprayer/` | n/a |
+| Plasmoid snapshot file `~/.local/share/sahib/widget-state.json` written by the Rust scheduler; `widget_state.rs`, command `desktop_adhkar_progress`, `Schedule.lead_minutes` (**Linux write only**; the new `leadMinutes` field and command exist on Windows but nothing uses them there) | `src-tauri/src/widget_state.rs`, `lib.rs`, `scheduler.rs`, `js/desktop.js` | Not written on Windows |
+| UI says "Linux" instead of "Windows" in the desktop settings tab and toasts (**Shared file, Linux-only text**) | `js/desktop.js` | Unchanged on Windows |
+
+Later milestones (PKGBUILD, CI, diagnostics page) will be added to this list as they land.

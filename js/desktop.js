@@ -3,9 +3,9 @@
 window.SahibDesktop=(()=>{
  const available=!!window.__TAURI__,invoke=(name,args)=>window.__TAURI__.core.invoke(name,args);
  let started=false,busy=false,again=false,revision=0,timer,state=null,lastError='',audioPlaying=false,retiring=false,pendingImports=0;
- const imported=new Map(),ar=()=>window.SAHIB_I18N?.language==='ar',text=(en,arabic)=>ar()?arabic:en;
+ const osEn=()=>isLinuxDesktopUA()?'Linux':'Windows',osAr=()=>isLinuxDesktopUA()?'لينكس':'ويندوز',imported=new Map(),ar=()=>window.SAHIB_I18N?.language==='ar',text=(en,arabic)=>ar()?arabic:en;
  const nameAR={Fajr:'الفجر',Dhuhr:'الظهر',Asr:'العصر',Maghrib:'المغرب',Isha:'العشاء'};
- function error(err){lastError=String(err?.message||err);console.warn('[desktop]',lastError);if(typeof toast==='function')toast(text('Windows: ','ويندوز: ')+lastError,'alert');}
+ function error(err){lastError=String(err?.message||err);console.warn('[desktop]',lastError);if(typeof toast==='function')toast(text(osEn()+': ',osAr()+': ')+lastError,'alert');}
  async function refresh(){state=await invoke('desktop_state');audioPlaying=state.audioPlaying;if(state.audioError&&lastError!==state.audioError)error(state.audioError);return state;}
  function presentation(){
   const styles=getComputedStyle(document.documentElement),theme={},canvas=document.createElement('canvas');canvas.width=canvas.height=1;
@@ -63,7 +63,7 @@ window.SahibDesktop=(()=>{
    });
    const theme=presentation();
    if(buildRevision!==revision)return;
-   await invoke('desktop_sync_schedule',{schedule:{alerts,prayers,widgetDays,location:location.label||`${location.lat}, ${location.lng}`,language:ar()?'ar':'en',theme,validUntil:Math.max(...prayers.map(p=>p.at),now)}});
+   await invoke('desktop_sync_schedule',{schedule:{alerts,prayers,widgetDays,location:location.label||`${location.lat}, ${location.lng}`,language:ar()?'ar':'en',theme,leadMinutes:Math.max(1,prefs.alerts.leadMinutes||10),validUntil:Math.max(...prayers.map(p=>p.at),now)}});
    lastError='';await refresh();
   }catch(err){error(err);}finally{busy=false;if(again){again=false;queueSync();}}
  }
@@ -91,7 +91,7 @@ window.SahibDesktop=(()=>{
    number('widgetOffset',text(p.widgetEdge==='manual'?'Position on this display (px)':'Extra spacing (px)',p.widgetEdge==='manual'?'الموضع في هذه الشاشة (بكسل)':'المسافة الإضافية (بكسل)'),p.widgetEdge==='manual'?Math.round(manual):p.widgetEdge==='right'?p.widgetRightOffset:p.widgetOffset,0,4000)+
    note(text('Drag the compact widget along the taskbar to position it. Each display remembers its own position. If space is insufficient, Sahib uses a floating card.','اسحب الأداة المصغّرة على شريط المهام لتحديد موضعها. يُحفظ موضع مستقل لكل شاشة. عند ضيق المساحة تُستخدم بطاقة عائمة.'))+
    '<button class="io-btn" id="desktop-reset-position">'+text('Reset taskbar positions','إعادة ضبط مواضع شريط المهام')+'</button>';
-  const appearance=select('widgetStyle','Compact design','تصميم الأداة',[['awqat',text('Awqat (taskbar text)','أوقات (نص الشريط)')],['landmark',text('Signature','التوقيع')],['minimal',text('Classic','الكلاسيكي')],['slim',text('Slim','النحيف')],['countdown',text('Countdown Focus','العد التنازلي')],['ribbon',text('Accent ribbon (legacy)','شريط اللون (السابق)')]])+check('widgetShowSeconds','Show seconds','إظهار الثواني')+check('widgetBlink','Blink a yellow border near and just after prayer time','وميض أصفر حول الأداة عند اقتراب الصلاة وبعدها')+select('widgetTheme','Appearance','المظهر',[['app',text('Follow Sahib','اتباع صاحب')],['windows',text('Windows style','نمط ويندوز')],...SAHIB_THEME.THEMES.map(t=>[t.id,t.label])])+
+  const appearance=select('widgetStyle','Compact design','تصميم الأداة',[['awqat',text('Awqat (taskbar text)','أوقات (نص الشريط)')],['landmark',text('Signature','التوقيع')],['minimal',text('Classic','الكلاسيكي')],['slim',text('Slim','النحيف')],['countdown',text('Countdown Focus','العد التنازلي')],['ribbon',text('Accent ribbon (legacy)','شريط اللون (السابق)')]])+check('widgetShowSeconds','Show seconds','إظهار الثواني')+check('widgetBlink','Blink a yellow border near and just after prayer time','وميض أصفر حول الأداة عند اقتراب الصلاة وبعدها')+select('widgetTheme','Appearance','المظهر',[['app',text('Follow Sahib','اتباع صاحب')],['windows',text(osEn()+' style','نمط '+osAr())],...SAHIB_THEME.THEMES.map(t=>[t.id,t.label])])+
    '<label class="desktop-option"><span>'+text('Frame opacity','عتامة الإطار')+'</span><input type="range" min="50" max="100" step="5" value="'+Math.round(p.widgetOpacity*100)+'" data-desktop-pref="widgetOpacity"></label>'+
    note(text('The panel and prayer cards stay opaque for readability; opacity adjusts the frame.','تبقى اللوحة وبطاقات الصلاة معتمة لسهولة القراءة؛ يتحكم الإعداد في الإطار.'))+(state.nativeAvailable?note(text('The lightweight compact widget stays at least 90% opaque for readable text.','تبقى عتامة الأداة الخفيفة ٩٠٪ على الأقل لسهولة قراءة النص.')):'')+
    check('widgetReminders','Show daily practice and fasting prompts','إظهار الورد وتذكيرات الصيام')+
@@ -115,11 +115,11 @@ window.SahibDesktop=(()=>{
   if(!available||started)return;started=true;
   try{
    await refresh();
-   SETTINGS_TABS.push('desktop');const button=document.createElement('button');button.type='button';button.className='settings-tab';button.dataset.settingsTab='desktop';button.setAttribute('role','tab');button.textContent=text('Windows','ويندوز');button.onclick=()=>setSettingsTab('desktop');document.getElementById('settings-tabs').append(button);
+   SETTINGS_TABS.push('desktop');const button=document.createElement('button');button.type='button';button.className='settings-tab';button.dataset.settingsTab='desktop';button.setAttribute('role','tab');button.textContent=text(osEn(),osAr());button.onclick=()=>setSettingsTab('desktop');document.getElementById('settings-tabs').append(button);
    const render=renderSettingsBody;renderSettingsBody=async()=>_settingsTab==='desktop'?settings():render();
    const removeAudio=clearLocalAdhan;clearLocalAdhan=async kind=>{await removeAudio(kind);if(!await store.getMeta(ADHAN_LOCAL_KEYS[kind])){await invoke('desktop_remove_audio',{kind});imported.delete(kind);}};
    const importAudio=importAdhanFile;importAdhanFile=async(...args)=>{pendingImports++;try{return await importAudio(...args);}finally{pendingImports--;}};
-   const about=_aboutHTML;_aboutHTML=()=>`<section class="settings-section"><h3>${text('Sahib for Windows · 0.3.0','صاحب لويندوز · 0.3.0')}</h3><p>${text('Native reminders, tray and prayer widget. The website uses its own service worker.','تنبيهات أصلية وعلبة نظام وأداة للصلاة. يستخدم الموقع عامل الخدمة الخاص به.')}</p></section>`+about();
+   const about=_aboutHTML;_aboutHTML=()=>`<section class="settings-section"><h3>${text('Sahib for '+osEn()+' · 0.3.0','صاحب على '+osAr()+' · 0.3.0')}</h3><p>${text('Native reminders, tray and prayer widget. The website uses its own service worker.','تنبيهات أصلية وعلبة نظام وأداة للصلاة. يستخدم الموقع عامل الخدمة الخاص به.')}</p></section>`+about();
    const alertsHTML=_alertsHTML;_alertsHTML=async()=>{
     const html=await alertsHTML(),prefs=await getPrayerPrefs(),a=prefs.alerts,template=document.createElement('template');template.innerHTML=html;
     const timing=template.content.querySelector('.alert-setting-grid');timing?.querySelectorAll('button,select,input').forEach(control=>control.disabled=!a.enabled);
@@ -134,7 +134,7 @@ window.SahibDesktop=(()=>{
     const notify=document.createElement('button');notify.type='button';notify.className='io-btn';notify.setAttribute('onclick','enablePrayerNotifications()');notify.textContent=text('Enable notifications','تفعيل الإشعارات');
     const explanation=document.createElement('small');explanation.textContent=text('Adhan setup enables prayer alerts and playback at prayer time. Your recordings and volume are kept. Notifications are separate.','يُفعّل إعداد الأذان التنبيهات والتشغيل عند دخول الوقت. تُحفظ تسجيلاتك ومستوى الصوت. الإشعارات خيار مستقل.');
     actions.append(enable,notify);notice.append(title,detail,actions,explanation);template.content.querySelector('.alerts-panel')?.prepend(notice);
-    const limit=[...template.content.querySelectorAll('.settings-note')].find(n=>n.textContent.includes('Browser limits:'));if(limit)limit.textContent=text('Windows reminders and audio continue while Sahib stays in the tray. Quit stops them. Sahib does not wake a sleeping PC.','تستمر تنبيهات ويندوز والأذان ما دام صاحب في علبة النظام. الإنهاء يوقفها، ولا يوقظ التطبيق الحاسوب النائم.');
+    const limit=[...template.content.querySelectorAll('.settings-note')].find(n=>n.textContent.includes('Browser limits:'));if(limit)limit.textContent=text(osEn()+' reminders and audio continue while Sahib stays in the tray. Quit stops them. Sahib does not wake a sleeping PC.','تستمر تنبيهات '+osAr()+' والأذان ما دام صاحب في علبة النظام. الإنهاء يوقفها، ولا يوقظ التطبيق الحاسوب النائم.');
     return template.innerHTML;
    };
    const toggleAlert=togglePrayerAlertSetting;togglePrayerAlertSetting=async field=>{await toggleAlert(field);if(_settingsTab==='alerts')await renderSettingsBody();};
@@ -184,9 +184,14 @@ window.SahibDesktop=(()=>{
     await invoke('desktop_experiment',{action:'attached',snapshot:null});
     if(experiment.refreshing){await sync();if(await invoke('desktop_experiment',{action:'refresh-done',snapshot:null}))return;}
    }
-   for(const event of ['sahib:prayerprefs','sahib:prayerchange','sahib:prayercsv','sahib:practicechange','sahib:themechange','sahib:languagechange'])window.addEventListener(event,()=>{button.textContent=text('Windows','ويندوز');if(event==='sahib:languagechange'&&_settingsTab==='desktop')settings();if(['sahib:prayerprefs','sahib:practicechange'].includes(event))invalidateAlerts();else queueSync();});
+   for(const event of ['sahib:prayerprefs','sahib:prayerchange','sahib:prayercsv','sahib:practicechange','sahib:themechange','sahib:languagechange'])window.addEventListener(event,()=>{button.textContent=text(osEn(),osAr());if(event==='sahib:languagechange'&&_settingsTab==='desktop')settings();if(['sahib:prayerprefs','sahib:practicechange'].includes(event))invalidateAlerts();else queueSync();});
    document.addEventListener('click',event=>{const link=event.target.closest('a[href]');if(link&&/^https?:/.test(link.href)&&new URL(link.href).origin!==location.origin){event.preventDefault();invoke('desktop_open_url',{url:link.href}).catch(error);}});
    setInterval(()=>{if(document.visibilityState==='visible'&&(_settingsTab==='desktop'||audioPlaying))refresh().catch(error)},30000);setInterval(queueSync,6*3600000);queueSync();
+   if(isLinuxDesktopUA()){/* Plasma panel widget reads this through widget-state.json */
+    let lastProgress='';const pair=key=>{const items=(typeof data!=='undefined'?data:[]).filter(i=>Array.isArray(i.categories)&&i.categories.includes(key));return [items.filter(i=>(counters[`c_${i.id}`]||0)>=i.repeat).length,items.length];};
+    const pushProgress=()=>{try{const morning=pair('sabah'),evening=pair('masaa'),sig=JSON.stringify([morning,evening]);if(sig===lastProgress)return;lastProgress=sig;invoke('desktop_adhkar_progress',{morning,evening}).catch(()=>{lastProgress='';});}catch{}};
+    pushProgress();setInterval(pushProgress,5000);window.addEventListener('sahib:counters-reset',()=>setTimeout(pushProgress,0));
+   }
   }catch(err){error(err);}
  }
  window.addEventListener('sahib:ready',init,{once:true});
