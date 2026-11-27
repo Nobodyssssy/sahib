@@ -147,7 +147,7 @@ window.addEventListener('sahib:counters-reset',()=>{
     /* 9. Re-check daily reset when the app comes back to the foreground
           (handles the "left open past midnight" case) */
     async function refreshDailyAdhkar(){
-      if(document.visibilityState !== 'visible') return;
+      /* Runs while hidden too (tray window): the reset must not depend on visibility. */
       const didReset = await store.checkDailyReset();
       if(didReset){
         if(typeof renderCatsGrid === 'function') renderCatsGrid();

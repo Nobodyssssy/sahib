@@ -1,4 +1,5 @@
-// Regression tests for the daily Adhkar reset (js/store.js). Run: node --test tests/unit/store-daily-reset.test.mjs
+// Regression tests for date-keyed Adhkar counters (js/store.js). Run: node --test tests/unit/store-daily-reset.test.mjs
+process.env.TZ = 'Europe/Zurich';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,14 +10,18 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const source = fs.readFileSync(path.join(root, 'js', 'store.js'), 'utf8');
 
-function makeStore(clock, persisted = { meta: {}, counters: {} }) {
+/* rows: persisted IndexedDB counters keyed by numeric id -> {id, count, day} */
+function makeStore(clock, persisted = { meta: {}, rows: {} }) {
   const events = [];
   const db = {
     meta: { get: async k => persisted.meta[k], set: async (k, v) => { persisted.meta[k] = v; } },
     counters: {
-      clear: async () => { await Promise.resolve(); persisted.counters = {}; },
-      set: async (id, v) => { persisted.counters[`c_${id}`] = v; },
+      clear: async () => { persisted.rows = {}; },
+      set: async (id, count, day) => { persisted.rows[id] = { id, count, day }; },
+      remove: async id => { delete persisted.rows[id]; },
+      getAll: async () => Object.values(persisted.rows),
     },
+    cats: { getAll: async () => [] }, adkar: { getAll: async () => [] }, favs: { getAll: async () => [] },
   };
   class FakeDate extends Date {
     constructor(...args) { super(...(args.length ? args : [clock.now])); }
@@ -29,71 +34,159 @@ function makeStore(clock, persisted = { meta: {}, counters: {} }) {
     localStorage: { getItem: () => null, removeItem: () => {} },
   });
   const store = vm.runInContext(`${source}; store`, context);
-  store._cache().meta = persisted.meta;
-  store._cache().counters = persisted.counters;
   return { store, persisted, events };
 }
 
 const at = (y, m, d, h = 12, min = 0) => new Date(y, m - 1, d, h, min, 0).getTime();
-const key = ms => new Date(ms).toDateString();
+const read = (store, id) => store.getCounters()[`c_${id}`] || 0;
 
-test('same local day keeps counters', async () => {
+test('same local day keeps counters across a restart', async () => {
   const clock = { now: at(2026, 11, 10, 9) };
-  const { store, persisted, events } = makeStore(clock, { meta: { lastReset: key(clock.now) }, counters: { c_1: 33 } });
+  const state = { meta: {}, rows: { 1: { id: 1, count: 33, day: '2026-11-10' } } };
+  const { store, events } = makeStore(clock, state);
+  await store.loadAll();
+  assert.equal(read(store, 1), 33);
   assert.equal(await store.checkDailyReset(), false);
-  assert.deepEqual(persisted.counters, { c_1: 33 });
   assert.equal(events.length, 0);
 });
 
-test('a new local day resets counters once and stores the new date', async () => {
+test('rows from a previous day read as 0 after load', async () => {
   const clock = { now: at(2026, 11, 11, 0, 1) };
-  const { store, persisted, events } = makeStore(clock, { meta: { lastReset: key(at(2026, 11, 10)) }, counters: { c_1: 33, c_2: 5 } });
+  const state = { meta: {}, rows: { 1: { id: 1, count: 33, day: '2026-11-10' } } };
+  const { store } = makeStore(clock, state);
+  await store.loadAll();
+  assert.equal(read(store, 1), 0);
+});
+
+test('hidden-window midnight crossing: reset needs no visibility check and writes stamp the new day', async () => {
+  const clock = { now: at(2026, 11, 10, 23, 59) };
+  const state = { meta: {}, rows: {} };
+  const { store, events } = makeStore(clock, state);
+  await store.loadAll();
+  await store.setCounter(1, 4);
+  assert.equal(read(store, 1), 4);
+  clock.now = at(2026, 11, 11, 3, 0); // window stayed hidden overnight; only the timer fires
   assert.equal(await store.checkDailyReset(), true);
-  assert.deepEqual(persisted.counters, {});
-  assert.equal(persisted.meta.lastReset, key(clock.now));
+  assert.equal(read(store, 1), 0);
   assert.deepEqual(events, ['sahib:counters-reset']);
+  assert.equal(state.meta.lastReset, '2026-11-11');
+  assert.equal(await store.checkDailyReset(), false);
+  await store.setCounter(1, 1);
+  assert.deepEqual(state.rows[1], { id: 1, count: 1, day: '2026-11-11' });
+});
+
+test('stale-window write cannot resurrect yesterday: unload dump after midnight is a no-op', async () => {
+  const clock = { now: at(2026, 11, 10, 22) };
+  const state = { meta: {}, rows: {} };
+  const { store } = makeStore(clock, state);
+  await store.loadAll();
+  const counters = store.getCounters(); // the app keeps this alias
+  counters.c_1 = 9; counters.c_2 = 3;
+  await store.saveCounters(counters);
+  clock.now = at(2026, 11, 11, 7);
+  await store.saveCounters(counters); // prepare-unload with no reset check in between
+  assert.equal(read(store, 1), 0);
+  assert.equal(state.rows[1].day, '2026-11-10', 'old row keeps its old day stamp');
+  const fresh = makeStore(clock, state);
+  await fresh.store.loadAll();
+  assert.equal(read(fresh.store, 1), 0);
+  assert.equal(read(fresh.store, 2), 0);
+});
+
+test('a stale object passed after rollover is ignored, not adopted', async () => {
+  const clock = { now: at(2026, 11, 10, 22) };
+  const state = { meta: {}, rows: {} };
+  const { store } = makeStore(clock, state);
+  await store.loadAll();
+  clock.now = at(2026, 11, 11, 1);
+  await store.saveCounters({ c_1: 50 });
+  assert.equal(read(store, 1), 0);
+  assert.equal(state.rows[1], undefined);
+});
+
+test('saveCounters writes only changed ids and propagates deletions', async () => {
+  const clock = { now: at(2026, 11, 10, 9) };
+  const state = { meta: {}, rows: {} };
+  const { store } = makeStore(clock, state);
+  await store.loadAll();
+  const c = store.getCounters();
+  c.c_1 = 2; c.c_2 = 5;
+  await store.saveCounters(c);
+  state.rows[2].count = 99; // another window changed id 2; we did not touch it
+  c.c_1 = 3;
+  await store.saveCounters(c);
+  assert.equal(state.rows[1].count, 3);
+  assert.equal(state.rows[2].count, 99);
+  delete c.c_2;
+  await store.saveCounters(c);
+  assert.equal(state.rows[2], undefined);
+});
+
+test('legacy rows without a day are adopted only if lastReset says today', async () => {
+  const clock = { now: at(2026, 11, 10, 9) };
+  const keep = makeStore(clock, { meta: { lastReset: new Date(clock.now).toDateString() }, rows: { 1: { id: 1, count: 7 } } });
+  await keep.store.loadAll();
+  assert.equal(read(keep.store, 1), 7);
+  assert.equal(keep.persisted.rows[1].day, '2026-11-10');
+  const drop = makeStore(clock, { meta: { lastReset: 'Mon Nov 09 2026' }, rows: { 1: { id: 1, count: 7 } } });
+  await drop.store.loadAll();
+  assert.equal(read(drop.store, 1), 0);
 });
 
 test('concurrent checks reset exactly once', async () => {
-  const clock = { now: at(2026, 11, 11, 7) };
-  const { store, events } = makeStore(clock, { meta: { lastReset: key(at(2026, 11, 10)) }, counters: { c_1: 9 } });
+  const clock = { now: at(2026, 11, 10, 22) };
+  const { store, events } = makeStore(clock);
+  await store.loadAll();
+  await store.setCounter(1, 9);
+  clock.now = at(2026, 11, 11, 7);
   const results = await Promise.all([store.checkDailyReset(), store.checkDailyReset(), store.checkDailyReset()]);
-  assert.equal(results.filter(Boolean).length, 3, 'every caller observes the in-flight reset');
+  assert.equal(results.filter(Boolean).length, 3);
   assert.equal(events.length, 1);
-});
-
-test('midnight while the app stays open: 23:59 keeps, 00:01 resets', async () => {
-  const clock = { now: at(2026, 11, 10, 23, 59) };
-  const { store, persisted } = makeStore(clock, { meta: { lastReset: key(clock.now) }, counters: { c_1: 4 } });
-  assert.equal(await store.checkDailyReset(), false);
-  clock.now = at(2026, 11, 11, 0, 1);
-  assert.equal(await store.checkDailyReset(), true);
-  assert.deepEqual(persisted.counters, {});
 });
 
 test('sleep/resume across several days resets once, then keeps new progress', async () => {
   const clock = { now: at(2026, 11, 10, 22) };
-  const { store, persisted } = makeStore(clock, { meta: { lastReset: key(clock.now) }, counters: { c_1: 12 } });
+  const { store } = makeStore(clock);
+  await store.loadAll();
+  await store.setCounter(1, 12);
   clock.now = at(2026, 11, 14, 8);
   assert.equal(await store.checkDailyReset(), true);
-  persisted.counters.c_1 = 3; store._cache().counters = persisted.counters;
+  await store.setCounter(1, 3);
   assert.equal(await store.checkDailyReset(), false);
-  assert.equal(persisted.counters.c_1, 3);
+  assert.equal(read(store, 1), 3);
 });
 
-test('restart on the same day does not resurrect or erase progress', async () => {
-  const clock = { now: at(2026, 11, 10, 18) };
-  const state = { meta: { lastReset: key(clock.now) }, counters: { c_1: 7 } };
-  const first = makeStore(clock, state);
-  assert.equal(await first.store.checkDailyReset(), false);
-  const second = makeStore(clock, state);
-  assert.equal(await second.store.checkDailyReset(), false);
-  assert.deepEqual(state.counters, { c_1: 7 });
-});
-
-test('a never-initialised profile resets without error and records today', async () => {
-  const clock = { now: at(2026, 11, 10, 8) };
-  const { store, persisted } = makeStore(clock);
+test('DST fall-back (Europe/Zurich 2026-10-25, a 25h day): resets at local midnight only', async () => {
+  const clock = { now: at(2026, 10, 24, 23, 59) };
+  const { store } = makeStore(clock);
+  await store.loadAll();
+  await store.setCounter(1, 5);
+  clock.now = at(2026, 10, 25, 0, 1);
   assert.equal(await store.checkDailyReset(), true);
-  assert.equal(persisted.meta.lastReset, key(clock.now));
+  await store.setCounter(1, 2);
+  clock.now = Date.UTC(2026, 9, 25, 0, 30); // 02:30 CEST, first pass
+  assert.equal(await store.checkDailyReset(), false);
+  clock.now = Date.UTC(2026, 9, 25, 1, 30); // 02:30 CET, second pass
+  assert.equal(await store.checkDailyReset(), false);
+  assert.equal(read(store, 1), 2);
+  clock.now = at(2026, 10, 25, 23, 30); // 24h+ after midnight, still the 25th
+  assert.equal(await store.checkDailyReset(), false);
+  clock.now = at(2026, 10, 26, 0, 1);
+  assert.equal(await store.checkDailyReset(), true);
+  assert.equal(read(store, 1), 0);
+});
+
+test('DST spring-forward (Europe/Zurich 2026-03-29, a 23h day)', async () => {
+  const clock = { now: at(2026, 3, 28, 23, 59) };
+  const { store } = makeStore(clock);
+  await store.loadAll();
+  await store.setCounter(1, 5);
+  clock.now = at(2026, 3, 29, 0, 1);
+  assert.equal(await store.checkDailyReset(), true);
+  await store.setCounter(1, 1);
+  clock.now = at(2026, 3, 29, 23, 59);
+  assert.equal(await store.checkDailyReset(), false);
+  assert.equal(read(store, 1), 1);
+  clock.now = at(2026, 3, 30, 0, 1);
+  assert.equal(await store.checkDailyReset(), true);
 });

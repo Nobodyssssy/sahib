@@ -206,13 +206,11 @@ const db = {
   counters: {
     getAll: () => tx('counters').then(({store}) => reqToPromise(store.getAll())),
     get:    (id) => tx('counters').then(({store}) => reqToPromise(store.get(id))),
-    set:    (id, count) => tx('counters', 'readwrite').then(async ({store, t}) => {
-      store.put({ id, count, updatedAt: Date.now() }); await txComplete(t);
+    set:    (id, count, day) => tx('counters', 'readwrite').then(async ({store, t}) => {
+      store.put({ id, count, day, updatedAt: Date.now() }); await txComplete(t);
     }),
-    setMany: (obj) => tx('counters', 'readwrite').then(async ({store, t}) => {
-      Object.entries(obj).forEach(([id, count]) =>
-        store.put({ id: Number(id), count, updatedAt: Date.now() }));
-      await txComplete(t);
+    remove: (id) => tx('counters', 'readwrite').then(async ({store, t}) => {
+      store.delete(id); await txComplete(t);
     }),
     clear:  () => tx('counters', 'readwrite').then(async ({store, t}) => {
       store.clear(); await txComplete(t);

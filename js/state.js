@@ -219,7 +219,7 @@ const saveCtrs = () => store.saveCounters(counters);
 /* Debounced counter write (still useful — batches rapid taps) */
 const persistCounters = debounce(() => {
   /* Only persist counters that changed since last flush.
-     Simplest correct approach: dump the whole map. */
+     store.saveCounters writes only changed ids. */
   store.saveCounters(counters);
 }, 350);
 

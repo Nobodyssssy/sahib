@@ -302,3 +302,8 @@ QA notes: build a QA binary with `TAURI_CONFIG='{"identifier":"com.sahib.compani
 - Build: `node tools/prepare-desktop.mjs` then `npm run desktop:build` (CARGO_TARGET_DIR outside the repo; ~6 min). The built installer itself was not run or upgrade-tested; QA verification used the isolated com.sahib.companion.qa build of the same code.
 - Backup: E:\Backups\Sahib-Working-0.3.0-2026-11-10 (source clone, installer, design-review work files, SHA256SUMS/VERIFIED/RESTORE). 0.2.5 backup left unchanged.
 - Open: Practice Upcoming/Calendar/All tabs and forms still old design; doubled-Adhan and Adhkar-reset bugs never reproduced; French deferred; Windows 10 / multi-monitor / real taskbar click untested.
+
+## 2026-11-27 Linux port, branch codex/linux-tauri (from codex/windows-tauri 9f72001)
+- M1 date-keyed counters: IndexedDB counter rows are {id, count, day:'YYYY-MM-DD'}; only rows stamped today are read, so a missed reset can no longer show yesterday's counts. store.saveCounters writes only changed ids (per-id) and rolls the day over first; stale maps are ignored. refreshDailyAdhkar no longer returns when the window is hidden. Legacy rows without a day are adopted only if meta.lastReset says today. lastReset is now YYYY-MM-DD, diagnostics only.
+- Tests: tests/unit/store-daily-reset.test.mjs rewritten (hidden-window midnight, stale-window write, DST 2026-10-25 and 2026-03-29 in Europe/Zurich); `node --test tests/unit/*.mjs` 21/21 pass; `node tools/verify-release.mjs` no failures.
+- Not tested: real IndexedDB in a WebView (tests use a fake db), js/desktop.js prepare-unload path at runtime.

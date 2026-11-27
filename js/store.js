@@ -9,6 +9,14 @@ const store = (() => {
   let _readyResolvers = [];
   let _resetPending = null;
   let _counterWrites = Promise.resolve();
+  let _counterDay = null;
+  let _persistedCounters = {};
+
+  /* Local calendar day, YYYY-MM-DD. DST-safe: derived from local date parts, never from 24h arithmetic. */
+  function dayKey(d = new Date()){
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
 
   function _markReady(){
     _ready = true;
@@ -45,10 +53,35 @@ const store = (() => {
        Promise.all([ db.meta.get('lastReset').then(v=>['lastReset',v]), db.meta.get('prefs').then(v=>['prefs',v]) ]).then(Object.fromEntries),
      ]);
     _cache.cats = cats; _cache.adkar = adkar; _cache.favs = favs; _cache.meta = metaAll;
-_cache.counters = {};
-countersArr.forEach(row => { _cache.counters[`c_${row.id}`] = row.count; });
+    await loadCounters(countersArr, _cache.meta.lastReset);
     _markReady();
     return _cache;
+  }
+
+  /* Counters are stored as {id, count, day}. Only rows stamped with today's day count; older rows read as 0. */
+  async function loadCounters(rows, legacyLastReset){
+    const today = dayKey();
+    const legacyToday = legacyLastReset === today || legacyLastReset === new Date().toDateString();
+    _counterDay = today;
+    _cache.counters = {};
+    _persistedCounters = {};
+    for (const row of rows || []) {
+      let day = row.day;
+      if (!day && legacyToday) { day = today; await db.counters.set(row.id, row.count, today); }
+      if (day !== today) continue;
+      _cache.counters[`c_${row.id}`] = row.count;
+      _persistedCounters[`c_${row.id}`] = row.count;
+    }
+  }
+
+  /* Drops yesterday's counts in place (so every alias of the map sees it). Returns true if the day changed. */
+  function rolloverCounters(){
+    const today = dayKey();
+    if (_counterDay === today) return false;
+    _counterDay = today;
+    for (const k of Object.keys(_cache.counters)) delete _cache.counters[k];
+    _persistedCounters = {};
+    return true;
   }
 
   function getCats(){ return _cache.cats; }
@@ -71,40 +104,61 @@ countersArr.forEach(row => { _cache.counters[`c_${row.id}`] = row.count; });
   async function addFav(id){ if(_cache.favs.includes(id)) return; _cache.favs.push(id); await db.favs.add(id); }
   async function removeFav(id){ _cache.favs = _cache.favs.filter(x => x !== id); await db.favs.remove(id); }
 
-  /* FIX: Save counters one by one to avoid setMany IndexedDB crash */
-  async function saveCounters(obj){
-    const snapshot = { ...obj };
-    _cache.counters = snapshot;
-    _counterWrites = _counterWrites.catch(()=>{}).then(async()=>{
-      await db.counters.clear();
-      for (const [k, v] of Object.entries(snapshot)) {
-        const id = Number(String(k).replace(/^c_/, ''));
-        if (!Number.isNaN(id)) await db.counters.set(id, v);
-      }
-    });
-    await _counterWrites;
+  function _queueCounterWrite(fn){
+    _counterWrites = _counterWrites.catch(()=>{}).then(fn);
+    return _counterWrites;
   }
-  async function setCounter(id, count){ _cache.counters[`c_${id}`] = count; _counterWrites = _counterWrites.catch(()=>{}).then(()=>db.counters.set(id, count)); await _counterWrites; }
-  async function clearCounters(){ _cache.counters = {}; _counterWrites = _counterWrites.catch(()=>{}).then(()=>db.counters.clear()); await _counterWrites; }
+  const _idOf = k => Number(String(k).replace(/^c_/, ''));
+
+  /* Flushes only counters that changed, one id at a time. Never dumps a whole (possibly stale) map. */
+  async function saveCounters(obj){
+    const rolled = rolloverCounters();
+    if (!rolled && obj && obj !== _cache.counters) {
+      for (const k of Object.keys(_cache.counters)) delete _cache.counters[k];
+      Object.assign(_cache.counters, obj);
+    }
+    const day = _counterDay;
+    const live = _cache.counters;
+    const writes = [], removes = [];
+    for (const [k, v] of Object.entries(live)) {
+      if (_persistedCounters[k] !== v && !Number.isNaN(_idOf(k))) writes.push([k, v]);
+    }
+    for (const k of Object.keys(_persistedCounters)) if (!(k in live)) removes.push(k);
+    for (const [k, v] of writes) _persistedCounters[k] = v;
+    for (const k of removes) delete _persistedCounters[k];
+    await _queueCounterWrite(async()=>{
+      for (const [k, v] of writes) await db.counters.set(_idOf(k), v, day);
+      for (const k of removes) await db.counters.remove(_idOf(k));
+    });
+  }
+  async function setCounter(id, count){
+    rolloverCounters();
+    const k = `c_${id}`, day = _counterDay;
+    _cache.counters[k] = count; _persistedCounters[k] = count;
+    await _queueCounterWrite(()=>db.counters.set(id, count, day));
+  }
+  async function clearCounters(){
+    _counterDay = dayKey();
+    for (const k of Object.keys(_cache.counters)) delete _cache.counters[k];
+    _persistedCounters = {};
+    await _queueCounterWrite(()=>db.counters.clear());
+  }
 
   async function setMeta(key, value){ _cache.meta[key] = value; await db.meta.set(key, value); }
   async function getMeta(key){ if(key in _cache.meta) return _cache.meta[key]; return db.meta.get(key); }
 
+  /* Rolls counters to the new local day. Safe to call while hidden; reads/writes are date-keyed, so it cannot resurrect old counts. */
   async function checkDailyReset(){
     if(_resetPending) return _resetPending;
-    const today = new Date().toDateString();
-    const last  = _cache.meta.lastReset || '';
-    if(last !== today){
-      _resetPending = (async()=>{
-        const cleared = clearCounters();
-        window.dispatchEvent(new Event('sahib:counters-reset'));
-        await cleared;
-        await setMeta('lastReset', today);
-        return true;
-      })();
-      try{ return await _resetPending; }finally{ _resetPending = null; }
-    }
-    return false;
+    const changed = rolloverCounters();
+    const today = _counterDay;
+    if(changed) window.dispatchEvent(new Event('sahib:counters-reset'));
+    if(!changed && _cache.meta.lastReset === today) return false;
+    _resetPending = (async()=>{
+      await setMeta('lastReset', today);
+      return changed;
+    })();
+    try{ return await _resetPending; }finally{ _resetPending = null; }
   }
 
   function purgeLocalStorageAfterMigration(){
@@ -116,6 +170,6 @@ countersArr.forEach(row => { _cache.counters[`c_${row.id}`] = row.count; });
     getCats, getAdkar, getFavs, getCounters, getLastReset, getPrefs, getMeta,
     saveCats, putCat, deleteCat, saveAdkar, putAdkar, deleteAdkar, deleteAdkarByCat,
     saveFavs, addFav, removeFav, saveCounters, setCounter, clearCounters,
-    setMeta, checkDailyReset, _cache: () => _cache,
+    setMeta, checkDailyReset, dayKey, _cache: () => _cache,
   };
 })();
