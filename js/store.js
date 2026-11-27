@@ -84,6 +84,11 @@ const store = (() => {
     return true;
   }
 
+  /* Next local midnight in ms. Built from local date parts, so a 23h/25h DST day is still one day. */
+  function nextResetAt(from = new Date()){
+    return new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1, 0, 0, 0, 0).getTime();
+  }
+
   function getCats(){ return _cache.cats; }
   function getAdkar(){ return _cache.adkar; }
   function getFavs(){ return _cache.favs; }
@@ -170,6 +175,6 @@ const store = (() => {
     getCats, getAdkar, getFavs, getCounters, getLastReset, getPrefs, getMeta,
     saveCats, putCat, deleteCat, saveAdkar, putAdkar, deleteAdkar, deleteAdkarByCat,
     saveFavs, addFav, removeFav, saveCounters, setCounter, clearCounters,
-    setMeta, checkDailyReset, dayKey, _cache: () => _cache,
+    setMeta, checkDailyReset, dayKey, nextResetAt, _cache: () => _cache,
   };
 })();

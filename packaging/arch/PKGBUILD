@@ -1,0 +1,57 @@
+# Maintainer: Sahib contributors
+# Local package: builds from this checkout (no tarball, nothing is uploaded). The bundled
+# recordings keep their reserved rights, so do not redistribute the resulting package.
+#   cd packaging/arch && makepkg -f        # add -s to let makepkg install build deps with sudo
+#   sudo pacman -U sahib-*.pkg.tar.zst
+pkgname=sahib
+pkgver=0.3.0
+pkgrel=1
+pkgdesc='Sahib - Islamic daily companion: prayer times, adhkar, tray reminders (Tauri, native Linux build)'
+arch=('x86_64')
+url='https://github.com/Nobodyssssy/sahib'
+license=('custom')
+depends=('webkit2gtk-4.1' 'gtk3' 'libappindicator-gtk3' 'alsa-lib' 'openssl' 'librsvg')
+optdepends=('pipewire-alsa: audio through PipeWire'
+            'plasma-workspace: panel widget (Plasma 6)'
+            'libnotify: desktop notifications')
+makedepends=('rustup' 'nodejs' 'npm' 'base-devel' 'file')
+options=('!lto')
+
+_root() { cd "$startdir/../.." && pwd; }
+
+prepare() {
+  cd "$(_root)"
+  npm ci --no-audit --no-fund
+  cargo fetch --locked --manifest-path src-tauri/Cargo.toml
+}
+
+build() {
+  cd "$(_root)"
+  export CARGO_TARGET_DIR="$srcdir/target"
+  # --no-bundle: only the binary (with tauri/custom-protocol so the embedded UI is used); system WebKitGTK.
+  npx tauri build --no-bundle -- --locked --no-default-features --features brand-preview
+}
+
+check() {
+  cd "$(_root)"
+  node --test tests/unit/*.mjs
+  CARGO_TARGET_DIR="$srcdir/target" cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --features brand-preview
+}
+
+package() {
+  local root; root="$(_root)"
+  install -Dm755 "$srcdir/target/release/sahib-desktop" "$pkgdir/usr/bin/sahib-desktop"
+  install -Dm644 "$startdir/sahib.desktop" "$pkgdir/usr/share/applications/sahib.desktop"
+  local size
+  for size in 32 128 256; do
+    install -Dm644 "$root/branding/sahib-0.2.4/icon-$size.png" "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/sahib.png"
+  done
+  install -Dm644 "$root/branding/sahib-0.2.4/pwa-512.png" "$pkgdir/usr/share/icons/hicolor/512x512/apps/sahib.png"
+  install -Dm644 "$root/branding/sahib-0.2.4/OFL-Amiri.txt" "$pkgdir/usr/share/licenses/$pkgname/OFL-Amiri.txt"
+  install -Dm644 "$root/native-resources/fonts/OFL-Tajawal.txt" "$pkgdir/usr/share/licenses/$pkgname/OFL-Tajawal.txt"
+  # Plasma 6 panel widget
+  local plasmoid="$pkgdir/usr/share/plasma/plasmoids/org.sahib.nextprayer"
+  install -Dm644 "$root/packaging/plasma/org.sahib.nextprayer/metadata.json" "$plasmoid/metadata.json"
+  install -Dm644 "$root/packaging/plasma/org.sahib.nextprayer/contents/ui/main.qml" "$plasmoid/contents/ui/main.qml"
+  install -Dm644 "$root/packaging/plasma/org.sahib.nextprayer/contents/ui/logic.js" "$plasmoid/contents/ui/logic.js"
+}

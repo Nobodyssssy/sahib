@@ -9,7 +9,7 @@
    About    (privacy, sources, licences)
    ========================================================================== */
 
-const SETTINGS_TABS = ['appearance', 'prayer', 'alerts', 'data', 'about'];
+const SETTINGS_TABS = ['appearance', 'prayer', 'alerts', 'data', 'diagnostics', 'about'];
 let _settingsTab = 'appearance';
 let _settingsCsvText = '';
 let _settingsCsvName = '';
@@ -97,6 +97,7 @@ async function renderSettingsBody(){
     else if(_settingsTab === 'prayer') html = await _prayerHTML();
     else if(_settingsTab === 'alerts') html = await _alertsHTML();
     else if(_settingsTab === 'data') html = _dataHTML();
+    else if(_settingsTab === 'diagnostics') html = await _diagnosticsHTML();
     else html = _aboutHTML();
   }catch(err){
     console.error('[settings]', err);
@@ -1029,6 +1030,54 @@ async function _hydrateStorageInfo(){
   }catch(err){
     el.textContent = 'Storage estimate is not available';
   }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   DIAGNOSTICS — read-only facts for bug reports; nothing leaves the device
+   ═══════════════════════════════════════════════════════════ */
+async function _diagnosticsHTML(){
+  const rows = [];
+  const add = (label, value, note) => rows.push([label, value, note || '']);
+  const today = store.dayKey(), last = store.getLastReset();
+  add('Today (local day key)', today);
+  add('Last reset recorded', last || '(none)', last === today ? 'matches today' : 'differs: counters are date-keyed, so they still read 0 for a new day');
+  const next = store.nextResetAt();
+  add('Next counter reset', new Date(next).toLocaleString(), `in ${Math.max(0, Math.round((next - Date.now()) / 60000))} min`);
+  add('Window visibility', document.visibilityState, 'the daily reset runs whether or not the window is visible');
+  const desk = window.SahibDesktop;
+  if(desk && desk.available){
+    let st = desk.state;
+    try{ st = await desk.invoke('desktop_state'); }catch(err){}
+    add('Notification permission', String((st && st.notificationPermission) || 'unknown'));
+    add('Audio', st ? (st.audioPlaying ? 'playing' : 'idle') : 'unknown', st && st.audioError ? `last error: ${st.audioError}` : 'no audio error');
+    add('Native schedule', st && st.schedule ? `${(st.schedule.alerts || []).length} alerts, ${(st.schedule.prayers || []).length} prayer times` : 'not loaded', st && st.schedule && st.schedule.location ? st.schedule.location : '');
+  } else {
+    add('Notification permission', typeof Notification === 'undefined' ? 'unsupported' : Notification.permission);
+  }
+  try{
+    const ps = typeof getPrayerStatus === 'function' ? getPrayerStatus() : null;
+    add('Prayer times', ps ? (ps.stale ? 'cached snapshot' : 'live') : 'not loaded', ps && ps.providerLabel ? ps.providerLabel : '');
+  }catch(err){ add('Prayer times', 'unknown'); }
+  try{
+    if(navigator.storage && navigator.storage.estimate){
+      const { usage, quota } = await navigator.storage.estimate();
+      add('Storage', `${((usage || 0) / 1048576).toFixed(1)} MB used of about ${((quota || 0) / 1073741824).toFixed(1)} GB`);
+    } else add('Storage', 'estimate not available');
+  }catch(err){ add('Storage', 'estimate not available'); }
+  add('Version', desk && desk.available ? '0.3.0 (desktop)' : 'v2.14.0 (web)', navigator.userAgent);
+  return `
+    <div class="settings-section">
+      <div class="settings-section-title">Diagnostics</div>
+      <div class="settings-section-desc">Read-only. Useful when reporting a problem; nothing is sent anywhere.</div>
+      ${rows.map(([label, value, note]) => `
+        <div class="settings-row">
+          <div class="settings-row-info">
+            <div class="settings-row-title">${esc(label)}</div>
+            ${note ? `<div class="settings-row-desc">${esc(note)}</div>` : ''}
+          </div>
+          <div class="settings-row-actions"><code>${esc(String(value))}</code></div>
+        </div>`).join('')}
+    </div>`;
 }
 
 /* ═══════════════════════════════════════════════════════════

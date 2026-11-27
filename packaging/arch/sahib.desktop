@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sahib
+Name[ar]=صاحب
+Comment=Prayer times, adhkar and reminders
+Exec=env WEBKIT_DISABLE_DMABUF_RENDERER=1 sahib-desktop
+Icon=sahib
+Terminal=false
+Categories=Utility;Education;
+StartupWMClass=sahib-desktop

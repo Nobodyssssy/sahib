@@ -17,4 +17,12 @@ Branch `codex/linux-tauri`. Everything below was built for Linux first. Items ma
 | Plasmoid snapshot file `~/.local/share/sahib/widget-state.json` written by the Rust scheduler; `widget_state.rs`, command `desktop_adhkar_progress`, `Schedule.lead_minutes` (**Linux write only**; the new `leadMinutes` field and command exist on Windows but nothing uses them there) | `src-tauri/src/widget_state.rs`, `lib.rs`, `scheduler.rs`, `js/desktop.js` | Not written on Windows |
 | UI says "Linux" instead of "Windows" in the desktop settings tab and toasts (**Shared file, Linux-only text**) | `js/desktop.js` | Unchanged on Windows |
 
-Later milestones (PKGBUILD, CI, diagnostics page) will be added to this list as they land.
+| Arch package `packaging/arch/PKGBUILD` + `sahib.desktop` (pacman-native, system WebKitGTK, installs the plasmoid too) (**Linux only**) | `packaging/arch/` | n/a (Windows uses the NSIS installer) |
+| Linux CI job on ubuntu-22.04: unit tests, `npm run verify`, cargo test, clippy, deb/AppImage build, no artifact upload (**Linux only**) | `.github/workflows/linux-ci.yml` | `windows-preview.yml` untouched |
+| Settings > Diagnostics tab (day key vs last reset, next reset, visibility, notification permission, audio, schedule, prayer times cached/live, storage, version) and `store.nextResetAt` (**Shared**, works on every platform) | `js/settings.js`, `js/store.js`, `index.html` | Appears on Windows too once merged; not run there |
+
+## To do for the Win11 version later
+- Port the discrete alerts (approaching / entered / elapsed) to the native Windows widget and drop its amber recolor and blink (`native_widget.rs`, `widget_warning_minutes`, `widget_blink`).
+- Decide whether Windows keeps the lead chime or uses the optional approach tone.
+- Run the Windows suite (`npm run desktop:test`, `desktop:acceptance`) against the shared changes marked **Shared** above, then build and smoke-test the installer.
+- Optional: a Windows equivalent of the Plasma widget (the Windows taskbar widget already exists; it does not read `widget-state.json`).

@@ -190,3 +190,13 @@ test('DST spring-forward (Europe/Zurich 2026-03-29, a 23h day)', async () => {
   clock.now = at(2026, 3, 30, 0, 1);
   assert.equal(await store.checkDailyReset(), true);
 });
+
+test('nextResetAt is the next local midnight, also across DST changes', () => {
+  const clock = { now: at(2026, 11, 10, 15) };
+  const { store } = makeStore(clock);
+  const next = d => store.nextResetAt(new Date(d));
+  assert.equal(next(at(2026, 11, 10, 23, 59)), at(2026, 11, 11, 0, 0));
+  assert.equal(next(at(2026, 10, 25, 12)), at(2026, 10, 26, 0, 0), 'fall-back day is 25h long');
+  assert.equal(next(at(2026, 3, 29, 12)), at(2026, 3, 30, 0, 0), 'spring-forward day is 23h long');
+  assert.equal(next(at(2026, 12, 31, 20)), at(2027, 1, 1, 0, 0));
+});

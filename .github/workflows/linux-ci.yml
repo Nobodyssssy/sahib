@@ -1,0 +1,63 @@
+name: Linux build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/linux-tauri]
+  pull_request:
+    paths:
+      - '.github/workflows/linux-ci.yml'
+      - 'src-tauri/**'
+      - 'js/**'
+      - 'css/**'
+      - 'assets/**'
+      - 'branding/**'
+      - 'packaging/**'
+      - 'tools/**'
+      - 'tests/**'
+      - 'index.html'
+      - 'desktop-widget.html'
+      - 'package*.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libssl-dev libasound2-dev libgtk-3-dev patchelf file
+      - name: Select stable Rust
+        run: rustup default stable && rustup component add clippy
+      - name: Install locked JavaScript dependencies
+        run: npm ci
+      - name: Unit tests
+        run: node --test tests/unit/*.mjs
+      - name: Verify shared application resources
+        run: npm run verify
+      - name: Prepare packaged UI
+        run: node tools/prepare-desktop.mjs
+      - name: Rust tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --features brand-preview
+      - name: Clippy (errors fail, style warnings do not)
+        run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --no-default-features --features brand-preview
+      - name: Build deb and AppImage
+        run: npm run desktop:build:linux
+      # No upload-artifact step on purpose: the bundles embed audio recordings with reserved rights.
