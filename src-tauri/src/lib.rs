@@ -855,6 +855,11 @@ fn desktop_sync_schedule(
 ) -> Result<(), String> {
     require_main(&window)?;
     scheduler::validate(&schedule, now_ms())?;
+    // QA builds only: let tools/qa/linux-tray-check.sh keep its seeded alerts.
+    #[cfg(feature = "desktop-qa")]
+    if std::env::var_os("SAHIB_QA_KEEP_SCHEDULE").is_some() {
+        return Ok(());
+    }
     let state = app.state::<DesktopState>();
     let mut d = state.disk.lock().map_err(|e| e.to_string())?;
     let language_changed = d.schedule.language != schedule.language;
