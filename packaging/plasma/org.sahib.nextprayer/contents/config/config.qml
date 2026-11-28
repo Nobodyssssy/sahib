@@ -7,4 +7,9 @@ ConfigModel {
         icon: "preferences-desktop-display"
         source: "configGeneral.qml"
     }
+    ConfigCategory {
+        name: i18n("Near prayer time")
+        icon: "appointment-soon"
+        source: "configAlerts.qml"
+    }
 }

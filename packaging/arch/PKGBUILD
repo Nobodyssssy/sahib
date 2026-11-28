@@ -50,8 +50,10 @@ package() {
   install -Dm644 "$root/branding/sahib-0.2.4/OFL-Amiri.txt" "$pkgdir/usr/share/licenses/$pkgname/OFL-Amiri.txt"
   install -Dm644 "$root/native-resources/fonts/OFL-Tajawal.txt" "$pkgdir/usr/share/licenses/$pkgname/OFL-Tajawal.txt"
   # Plasma 6 panel widget
+  # Every file of the package (metadata, ui/*.qml, logic.js, config/*): Plasma needs config/ for the settings pages.
   local plasmoid="$pkgdir/usr/share/plasma/plasmoids/org.sahib.nextprayer"
-  install -Dm644 "$root/packaging/plasma/org.sahib.nextprayer/metadata.json" "$plasmoid/metadata.json"
-  install -Dm644 "$root/packaging/plasma/org.sahib.nextprayer/contents/ui/main.qml" "$plasmoid/contents/ui/main.qml"
-  install -Dm644 "$root/packaging/plasma/org.sahib.nextprayer/contents/ui/logic.js" "$plasmoid/contents/ui/logic.js"
+  local widget="$root/packaging/plasma/org.sahib.nextprayer" file
+  while IFS= read -r -d '' file; do
+    install -Dm644 "$widget/$file" "$plasmoid/$file"
+  done < <(cd "$widget" && find . -type f -print0)
 }

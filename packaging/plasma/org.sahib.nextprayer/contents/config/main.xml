@@ -4,8 +4,33 @@
       xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
   <kcfgfile name=""/>
   <group name="General">
-    <entry name="displayStyle" type="String">
-      <default>countdown</default>
-    </entry>
+    <!-- Layout: regular (name/time + After/time left), compact (one column), line (single line) -->
+    <entry name="layout" type="String"><default>regular</default></entry>
+    <!-- Compact layout shows: countdown, time, alternate -->
+    <entry name="compactShows" type="String"><default>countdown</default></entry>
+    <entry name="alternateSeconds" type="Int"><default>5</default><min>2</min><max>60</max></entry>
+    <!-- Single-line text: countdown, time, both, countdownOnly -->
+    <entry name="displayStyle" type="String"><default>countdown</default></entry>
+    <!-- Time left: digital (01:23:45), words (1 h 23 min), minutes (83 min) -->
+    <entry name="timeFormat" type="String"><default>digital</default></entry>
+    <!-- Seconds: follow (Sahib setting), always, last10, never -->
+    <entry name="seconds" type="String"><default>follow</default></entry>
+    <!-- Label above the time left: after ("After"), in ("In"), none -->
+    <entry name="labelStyle" type="String"><default>after</default></entry>
+    <entry name="fontScale" type="Int"><default>100</default><min>70</min><max>160</max></entry>
+    <entry name="boldName" type="Bool"><default>true</default></entry>
+    <!-- Near prayer: highlight from N minutes before (0 = Sahib's reminder lead), blink in the last N minutes -->
+    <entry name="leadMinutes" type="Int"><default>0</default><min>0</min><max>120</max></entry>
+    <entry name="blinkMinutes" type="Int"><default>3</default><min>0</min><max>15</max></entry>
+    <entry name="blinkStrength" type="String"><default>subtle</default></entry>
+    <!-- Highlight: edge (thin bar), dot, none; edge position auto (away from the screen edge), bottom, top, left -->
+    <entry name="highlightStyle" type="String"><default>edge</default></entry>
+    <entry name="highlightEdge" type="String"><default>auto</default></entry>
+    <entry name="highlightThickness" type="Int"><default>3</default><min>1</min><max>8</max></entry>
+    <entry name="customColors" type="Bool"><default>false</default></entry>
+    <entry name="approachColor" type="Color"><default>#e5a50a</default></entry>
+    <entry name="enteredColor" type="Color"><default>#2ec27e</default></entry>
+    <!-- After a prayer begins: "Now", then time since it began for N minutes (0 = straight to the next prayer) -->
+    <entry name="elapsedMinutes" type="Int"><default>10</default><min>0</min><max>60</max></entry>
   </group>
 </kcfg>

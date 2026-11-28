@@ -122,3 +122,89 @@ test('compact panel text styles', () => {
   const off = view(null, T, false);
   assert.equal(compact(off, 'time').name, 'Sahib');
 });
+
+// ── v2 panel widget ──
+const { formatLeft, formatSince, secondsPolicy, model, compactSide, lineText, lastEntered } = ctx;
+const cfg = (extra = {}) => ({ format: 'digital', seconds: 'always', labelStyle: 'after', leadMinutes: 0, blinkMinutes: 3, elapsedMinutes: 10, ...extra });
+const MIN = 60_000;
+
+test('seconds policy follows Sahib unless set', () => {
+  assert.equal(secondsPolicy('follow', { showSeconds: true }), 'always');
+  assert.equal(secondsPolicy('follow', { showSeconds: false }), 'last10');
+  assert.equal(secondsPolicy('never', { showSeconds: true }), 'never');
+});
+
+test('digital never reads 00:00 before the prayer, with or without seconds', () => {
+  assert.equal(formatLeft(59_000, 'digital', 'never'), '00:01');
+  assert.equal(formatLeft(1, 'digital', 'never'), '00:01');
+  assert.equal(formatLeft(61_000, 'digital', 'never'), '00:02');
+  assert.equal(formatLeft(3_725_000, 'digital', 'never'), '01:03');
+  assert.equal(formatLeft(59_000, 'digital', 'last10'), '59s');
+  assert.equal(formatLeft(599_000, 'digital', 'last10'), '9:59');
+  assert.equal(formatLeft(3_725_000, 'digital', 'last10'), '01:03'); // minutes round up without seconds
+  assert.equal(formatLeft(3_725_000, 'digital', 'always'), '01:02:05');
+  assert.equal(formatLeft(0, 'digital', 'always'), 'Now');
+});
+
+test('words and minutes formats', () => {
+  assert.equal(formatLeft(3_725_000, 'words', 'never'), '1 h 3 min');
+  assert.equal(formatLeft(3_600_000, 'words', 'never'), '1 h');
+  assert.equal(formatLeft(30_000, 'words', 'never'), '1 min');
+  assert.equal(formatLeft(125_000, 'words', 'always'), '2 min 05 s');
+  assert.equal(formatLeft(45_000, 'words', 'always'), '45 s');
+  assert.equal(formatLeft(4_980_000, 'minutes', 'never'), '83 min');
+  assert.equal(formatLeft(45_000, 'minutes', 'last10'), '45 s');
+  assert.equal(formatLeft(3_725_000, 'words', 'never', true), '1 س 3 د');
+});
+
+test('since: digital with seconds, minutes otherwise', () => {
+  assert.equal(formatSince(125_000, 'digital', 'always'), '+2:05');
+  assert.equal(formatSince(125_000, 'digital', 'never'), '+00:02');
+  assert.equal(formatSince(125_000, 'words', 'always'), '+2 min');
+  assert.equal(formatSince(10_000, 'minutes', 'always'), '+1 min');
+});
+
+test('model: approaching uses Sahib lead unless overridden, blink in the last minutes', () => {
+  const s = snap();
+  assert.equal(model(s, T - 30 * MIN, cfg()).phase, 'quiet');
+  assert.equal(model(s, T - 9 * MIN, cfg()).phase, 'approaching');
+  assert.equal(model(s, T - 9 * MIN, cfg()).blink, false);
+  assert.equal(model(s, T - 2 * MIN, cfg()).blink, true);
+  assert.equal(model(s, T - 2 * MIN, cfg({ blinkMinutes: 0 })).blink, false);
+  assert.equal(model(s, T - 25 * MIN, cfg({ leadMinutes: 30 })).phase, 'approaching');
+  const m = model(s, T - 9 * MIN, cfg());
+  assert.equal(m.label, 'After');
+  assert.equal(m.name, 'Asr');
+  assert.equal(m.clock, '15:30');
+  assert.equal(model(s, T - 9 * MIN, cfg({ labelStyle: 'none' })).label, '');
+});
+
+test('model: entered shows Now, then elapsed for the configured minutes', () => {
+  const m = (now, c = cfg()) => model(snap({ updatedAt: now - 1000, next: { name: 'Maghrib', at: T + 180 * MIN, clock: '18:30' }, today: { prayers: [{ name: 'Asr', at: T, clock: '15:30' }] } }), now, c);
+  assert.equal(m(T + 30_000).value, 'Now');
+  const later = m(T + 5 * MIN);
+  assert.equal(later.state, 'entered');
+  assert.equal(later.label, 'Since');
+  assert.equal(later.value, '+5:00');
+  assert.equal(m(T + 15 * MIN).state, 'next');
+  assert.equal(m(T + 15 * MIN, cfg({ elapsedMinutes: 20 })).state, 'entered');
+  assert.equal(m(T + 5 * MIN, cfg({ elapsedMinutes: 0 })).state, 'next');
+  assert.equal(lastEntered({ today: { prayers: [{ name: 'Sunrise', at: T, clock: '' }] } }, T + MIN, 10), null);
+});
+
+test('model: offline and Arabic', () => {
+  assert.equal(model(null, T, cfg()).state, 'offline');
+  const ar = model(snap({ language: 'ar' }), T - 9 * MIN, cfg());
+  assert.equal(ar.name, 'العصر');
+  assert.equal(ar.label, 'بعد');
+});
+
+test('compact side: alternates when quiet, countdown near the prayer', () => {
+  const quiet = model(snap(), T - 60 * MIN, cfg()), near = model(snap(), T - 5 * MIN, cfg());
+  assert.equal(compactSide(quiet, 'time', T, 5), 'time');
+  assert.equal(compactSide(near, 'time', T, 5), 'countdown');
+  assert.equal(compactSide(quiet, 'alternate', 0, 5), 'countdown');
+  assert.equal(compactSide(quiet, 'alternate', 5000, 5), 'time');
+  assert.deepEqual({ ...lineText(quiet, 'both') }, { name: 'Asr', text: '15:30 · 01:00:00' });
+  assert.deepEqual({ ...lineText(quiet, 'countdownOnly') }, { name: '', text: '01:00:00' });
+});

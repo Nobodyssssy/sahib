@@ -12,17 +12,32 @@ PlasmoidItem {
 
     property var snap: null
     property double nowMs: Date.now()
-    readonly property var current: Logic.view(snap, nowMs, false)
-    readonly property var compactText: Logic.compact(current, Plasmoid.configuration.displayStyle)
+    readonly property var cfg: ({
+        format: Plasmoid.configuration.timeFormat,
+        seconds: Plasmoid.configuration.seconds,
+        labelStyle: Plasmoid.configuration.labelStyle,
+        leadMinutes: Plasmoid.configuration.leadMinutes,
+        blinkMinutes: Plasmoid.configuration.blinkMinutes,
+        elapsedMinutes: Plasmoid.configuration.elapsedMinutes
+    })
+    readonly property var current: Logic.model(snap, nowMs, cfg)
+    readonly property bool arabic: !!snap && snap.language === "ar"
     readonly property string readCommand: "cat \"${XDG_DATA_HOME:-$HOME/.local/share}/sahib/widget-state.json\" 2>/dev/null"
-    readonly property color accentColor: current.phase === "entered" ? Kirigami.Theme.positiveTextColor
-        : current.phase === "approaching" ? Kirigami.Theme.neutralTextColor : "transparent"
+    readonly property color approachColor: Plasmoid.configuration.customColors ? Plasmoid.configuration.approachColor : Kirigami.Theme.neutralTextColor
+    readonly property color enteredColor: Plasmoid.configuration.customColors ? Plasmoid.configuration.enteredColor : Kirigami.Theme.positiveTextColor
+    readonly property color accentColor: current.phase === "entered" ? enteredColor
+        : current.phase === "approaching" ? approachColor : "transparent"
+    readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
+    // "auto": the bar sits on the edge facing the screen (bottom on a top panel, top on a bottom panel).
+    readonly property string barEdge: Plasmoid.configuration.highlightEdge !== "auto" ? Plasmoid.configuration.highlightEdge
+        : Plasmoid.location === PlasmaCore.Types.BottomEdge ? "top" : "bottom"
 
     preferredRepresentation: compactRepresentation
-    toolTipMainText: current.state === "next" || current.state === "entered" ? current.title + " \u00b7 " + current.text : "Sahib"
+    toolTipMainText: current.state === "next" || current.state === "entered"
+        ? current.name + " " + current.clock + " \u00b7 " + (current.label ? current.label + " " : "") + current.value : "Sahib"
     toolTipSubText: snap && current.state !== "offline"
         ? "Morning " + Logic.progressText(snap.adhkar && snap.adhkar.morning) + "   Evening " + Logic.progressText(snap.adhkar && snap.adhkar.evening)
-        : current.text
+        : current.value
 
     function openSahib() {
         launcher.connectSource("sahib-desktop >/dev/null 2>&1 &")
@@ -76,8 +91,10 @@ PlasmoidItem {
 
     compactRepresentation: MouseArea {
         id: compact
-        Layout.minimumWidth: row.implicitWidth + Kirigami.Units.largeSpacing
-        Layout.preferredWidth: row.implicitWidth + Kirigami.Units.largeSpacing
+        Layout.minimumWidth: root.vertical ? -1 : view.implicitWidth
+        Layout.preferredWidth: root.vertical ? -1 : view.implicitWidth
+        Layout.minimumHeight: root.vertical ? view.implicitHeight : -1
+        Layout.preferredHeight: root.vertical ? view.implicitHeight : -1
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
         hoverEnabled: true
         onClicked: mouse => {
@@ -87,27 +104,23 @@ PlasmoidItem {
                 root.togglePanel()
         }
 
-        RowLayout {
-            id: row
-            anchors.centerIn: parent
-            spacing: Kirigami.Units.smallSpacing
-
-            Rectangle {
-                visible: root.current.phase !== "quiet"
-                implicitWidth: Kirigami.Units.smallSpacing * 2
-                implicitHeight: implicitWidth
-                radius: implicitWidth / 2
-                color: root.accentColor
-            }
-            PlasmaComponents.Label {
-                text: root.compactText.name
-                visible: text.length > 0
-                font.weight: Font.DemiBold
-            }
-            PlasmaComponents.Label {
-                text: root.compactText.text
-                font.features: { "tnum": 1 }
-            }
+        CompactView {
+            id: view
+            anchors.fill: parent
+            model: root.current
+            layoutMode: Plasmoid.configuration.layout
+            compactSide: Logic.compactSide(root.current, Plasmoid.configuration.compactShows, root.nowMs, Plasmoid.configuration.alternateSeconds)
+            line: Logic.lineText(root.current, Plasmoid.configuration.displayStyle)
+            vertical: root.vertical
+            rtl: root.arabic
+            fontScale: Plasmoid.configuration.fontScale / 100
+            boldName: Plasmoid.configuration.boldName
+            highlightStyle: Plasmoid.configuration.highlightStyle
+            highlightEdge: root.barEdge
+            highlightThickness: Plasmoid.configuration.highlightThickness
+            blinkStrength: Plasmoid.configuration.blinkStrength
+            approachColor: root.approachColor
+            enteredColor: root.enteredColor
         }
     }
 
@@ -117,7 +130,7 @@ PlasmoidItem {
         Layout.minimumWidth: Kirigami.Units.gridUnit * 16
         Layout.minimumHeight: Kirigami.Units.gridUnit * 18
 
-        readonly property var rows: Logic.dayRows(root.snap, root.nowMs, false)
+        readonly property var rows: Logic.dayRows(root.snap, root.nowMs, root.arabic)
 
         PlasmaComponents.Label {
             visible: !!root.snap && !!root.snap.today && root.current.state !== "offline"
@@ -138,12 +151,12 @@ PlasmoidItem {
             }
             Kirigami.Heading {
                 level: 2
-                text: root.current.title
+                text: root.current.name
             }
             Item { Layout.fillWidth: true }
             Kirigami.Heading {
                 level: 2
-                text: root.current.text
+                text: root.current.value
                 font.features: { "tnum": 1 }
             }
         }
@@ -188,7 +201,7 @@ PlasmoidItem {
 
         PlasmaComponents.Label {
             visible: full.rows.length === 0
-            text: root.current.state === "offline" ? root.current.text : "Prayer times load after Sahib syncs its schedule."
+            text: root.current.state === "offline" ? root.current.value : "Prayer times load after Sahib syncs its schedule."
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
             opacity: 0.7

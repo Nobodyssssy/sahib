@@ -98,3 +98,130 @@ function compact(v, style) {
         return { name: "", text: v.text }
     return { name: v.title, text: v.text }
 }
+
+// ── Panel widget v2 (Awqat-style layouts, formats, near-prayer highlight) ──────────────────────────
+
+// Seconds policy: "always", "never" or "last10" (seconds only in the last 10 minutes).
+// "follow" uses the Sahib setting: shown -> "always", hidden -> "last10" (the app's own rule).
+function secondsPolicy(setting, snap) {
+    if (setting === "always" || setting === "never" || setting === "last10")
+        return setting
+    return snap && snap.showSeconds === false ? "last10" : "always"
+}
+
+function pad2(n) { return (n < 10 ? "0" : "") + n }
+
+function units(ar) {
+    return ar ? { h: "س", m: "د", s: "ث", now: "الآن" } : { h: "h", m: "min", s: "s", now: "Now" }
+}
+
+// Time left before a prayer. format: "digital" (01:23:45), "words" (1 h 23 min), "minutes" (83 min).
+// Never reads 0 before the prayer: seconds round up, and without seconds the minutes round up.
+function formatLeft(ms, format, seconds, ar) {
+    var u = units(ar)
+    if (!isFinite(ms) || ms <= 0)
+        return u.now
+    var secs = Math.ceil(ms / 1000)
+    var withSecs = seconds === "always" || (seconds === "last10" && secs < 600)
+    if (!withSecs) {
+        var mins = Math.ceil(secs / 60), h = Math.floor(mins / 60), m = mins % 60
+        if (format === "words")
+            return h > 0 ? h + " " + u.h + (m ? " " + m + " " + u.m : "") : m + " " + u.m
+        if (format === "minutes")
+            return mins + " " + u.m
+        return pad2(h) + ":" + pad2(m)
+    }
+    var hh = Math.floor(secs / 3600), mm = Math.floor((secs % 3600) / 60), ss = secs % 60
+    if (format === "words") {
+        if (hh > 0) return hh + " " + u.h + (mm ? " " + mm + " " + u.m : "")
+        if (mm > 0) return mm + " " + u.m + " " + pad2(ss) + " " + u.s
+        return ss + " " + u.s
+    }
+    if (format === "minutes")
+        return secs < 60 ? ss + " " + u.s : Math.floor(secs / 60) + " " + u.m + " " + pad2(ss) + " " + u.s
+    if (secs >= 600)
+        return pad2(hh) + ":" + pad2(mm) + ":" + pad2(ss)
+    return secs >= 60 ? mm + ":" + pad2(ss) : secs + u.s
+}
+
+// Time since a prayer began, prefixed with "+".
+function formatSince(ms, format, seconds, ar) {
+    var u = units(ar)
+    var secs = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60)
+    if (seconds === "never" || format !== "digital") {
+        var mins = Math.max(1, Math.floor(secs / 60))
+        if (format === "digital")
+            return "+" + pad2(Math.floor(mins / 60)) + ":" + pad2(mins % 60)
+        return "+" + mins + " " + u.m
+    }
+    return "+" + (h > 0 ? pad2(h) + ":" + pad2(m) : m) + ":" + pad2(secs % 60)
+}
+
+// The prayer that began most recently, within `windowMin` minutes (Sunrise excluded).
+function lastEntered(snap, nowMs, windowMin) {
+    if (windowMin <= 0)
+        return null
+    var best = null
+    var list = (snap.today && snap.today.prayers) || []
+    if (snap.entered) list = list.concat([snap.entered])
+    for (var i = 0; i < list.length; i++) {
+        var p = list[i]
+        if (p.name === "Sunrise" || p.at > nowMs || nowMs - p.at >= windowMin * 60000) continue
+        if (!best || p.at > best.at) best = p
+    }
+    return best
+}
+
+// Everything the panel shows. cfg: { format, seconds, labelStyle ("after" | "in" | "none"),
+// leadMinutes (0 = Sahib's), blinkMinutes (0 = off), elapsedMinutes (0 = off) }.
+// Returns { state, name, clock, label, value, phase ("quiet" | "approaching" | "entered"), blink }.
+function model(snap, nowMs, cfg) {
+    var ar = !!snap && snap.language === "ar"
+    if (isStale(snap, nowMs))
+        return { state: "offline", name: "Sahib", clock: "", label: "", value: snap ? "Not running" : "Waiting for Sahib", phase: "quiet", blink: false }
+    var seconds = secondsPolicy(cfg.seconds, snap)
+    var nameOf = function (m) { return ar && m.nameAr ? m.nameAr : m.name }
+    var labels = cfg.labelStyle === "none" ? ["", ""]
+        : cfg.labelStyle === "in" ? (ar ? ["متبقي", "منذ"] : ["In", "Since"])
+        : (ar ? ["بعد", "منذ"] : ["After", "Since"])
+    var entered = lastEntered(snap, nowMs, cfg.elapsedMinutes === undefined ? 10 : cfg.elapsedMinutes)
+    if (entered) {
+        var since = nowMs - entered.at
+        return { state: "entered", name: nameOf(entered), clock: entered.clock,
+                 label: since < 60000 ? "" : labels[1], value: since < 60000 ? units(ar).now : formatSince(since, cfg.format, seconds, ar),
+                 phase: "entered", blink: false }
+    }
+    if (!snap.next)
+        return { state: "none", name: "Sahib", clock: "", label: "", value: "No schedule", phase: "quiet", blink: false }
+    var left = snap.next.at - nowMs
+    if (left <= 0)
+        return { state: "entered", name: nameOf(snap.next), clock: snap.next.clock, label: "", value: units(ar).now, phase: "entered", blink: false }
+    var lead = cfg.leadMinutes > 0 ? cfg.leadMinutes : (snap.leadMinutes || 10)
+    return { state: "next", name: nameOf(snap.next), clock: snap.next.clock, label: labels[0],
+             value: formatLeft(left, cfg.format, seconds, ar),
+             phase: left <= lead * 60000 ? "approaching" : "quiet",
+             blink: cfg.blinkMinutes > 0 && left <= cfg.blinkMinutes * 60000 }
+}
+
+// Compact layout: which pair to show. "countdown", "time" or "alternate" (swaps every `period` s);
+// near a prayer and after it begins, the countdown side always wins.
+function compactSide(m, shows, nowMs, period) {
+    if (m.state !== "next" || m.phase !== "quiet" || shows === "countdown")
+        return "countdown"
+    if (shows === "time")
+        return "time"
+    return Math.floor(nowMs / (Math.max(2, period || 5) * 1000)) % 2 === 0 ? "countdown" : "time"
+}
+
+// Single-line text for the line layout: "countdown" (Asr 1:23:45), "time" (Asr 15:30),
+// "both" (Asr 15:30 · 1:23:45) or "countdownOnly".
+function lineText(m, style) {
+    if (m.state === "offline" || m.state === "none")
+        return { name: m.name, text: m.value }
+    if (m.state === "entered")
+        return { name: m.name, text: m.value }
+    if (style === "time") return { name: m.name, text: m.clock }
+    if (style === "both") return { name: m.name, text: m.clock + " · " + m.value }
+    if (style === "countdownOnly") return { name: "", text: m.value }
+    return { name: m.name, text: m.value }
+}
