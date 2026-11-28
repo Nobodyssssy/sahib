@@ -8,6 +8,9 @@ use serde_json::{json, Value};
 pub struct Progress {
     pub morning: (u32, u32),
     pub evening: (u32, u32),
+    /// When the app reported these counts (ms). Counts from an earlier local day read as 0 done, so the
+    /// panel resets at midnight even if the hidden page has not pushed its new-day counts yet.
+    pub at: i64,
 }
 
 const ENTERED_MS: i64 = 10 * 60_000;
@@ -32,6 +35,9 @@ pub fn build(now: i64, schedule: &Schedule, progress: Progress, show_seconds: bo
     };
     let moment = |m: &Moment| json!({"name": m.name, "nameAr": m.name_ar, "at": m.at, "clock": m.clock});
     let day = schedule.widget_days.iter().find(|d| d.start <= now && now < d.end);
+    let fresh = day.map_or(true, |d| d.start <= progress.at && progress.at < d.end);
+    let done = |n: u32| if fresh { n } else { 0 };
+    let adhkar = ((done(progress.morning.0), progress.morning.1), (done(progress.evening.0), progress.evening.1));
     let today = day.map(|d| {
         json!({
             "label": d.label,
@@ -50,8 +56,8 @@ pub fn build(now: i64, schedule: &Schedule, progress: Progress, show_seconds: bo
         "entered": entered.map(moment),
         "today": today,
         "adhkar": {
-            "morning": {"done": progress.morning.0, "total": progress.morning.1},
-            "evening": {"done": progress.evening.0, "total": progress.evening.1},
+            "morning": {"done": adhkar.0 .0, "total": adhkar.0 .1},
+            "evening": {"done": adhkar.1 .0, "total": adhkar.1 .1},
         },
     });
     let key = format!(
@@ -59,7 +65,7 @@ pub fn build(now: i64, schedule: &Schedule, progress: Progress, show_seconds: bo
         next.map(|n| (&n.name, n.at)),
         entered.map(|n| (&n.name, n.at)),
         schedule.language,
-        progress,
+        adhkar,
         day.map(|d| (d.start, d.prayers.iter().map(|p| p.at).collect::<Vec<_>>()))
     );
     (value, key)
@@ -114,7 +120,7 @@ mod tests {
 
     #[test]
     fn next_prayer_is_the_first_future_one_and_progress_is_included() {
-        let p = Progress { morning: (3, 7), evening: (0, 5) };
+        let p = Progress { morning: (3, 7), evening: (0, 5), at: 0 };
         let (v, _) = build(T - 5 * MIN, &schedule(10), p, true);
         assert_eq!(v["next"]["name"], "Asr");
         assert_eq!(v["next"]["at"], T);
@@ -131,7 +137,22 @@ mod tests {
         let b = build(T - 29 * MIN, &s, Progress::default(), true).1;
         assert_eq!(a, b);
         assert_ne!(a, build(T - 5 * MIN, &s, Progress::default(), true).1);
-        assert_ne!(a, build(T - 30 * MIN, &s, Progress { morning: (1, 7), evening: (0, 0) }, true).1);
+        assert_ne!(a, build(T - 30 * MIN, &s, Progress { morning: (1, 7), ..Default::default() }, true).1);
+    }
+
+    #[test]
+    fn adhkar_counts_from_an_earlier_day_read_as_zero() {
+        let mut s = schedule(10);
+        s.widget_days[0].start = T - 12 * 60 * MIN;
+        s.widget_days[0].end = T + 12 * 60 * MIN;
+        let today = Progress { morning: (3, 7), evening: (2, 5), at: T - 60 * MIN };
+        let (v, _) = build(T, &s, today, true);
+        assert_eq!(v["adhkar"]["morning"]["done"], 3);
+        let yesterday = Progress { at: s.widget_days[0].start - 1, ..today };
+        let (v, _) = build(T, &s, yesterday, true);
+        assert_eq!(v["adhkar"]["morning"]["done"], 0);
+        assert_eq!(v["adhkar"]["evening"]["done"], 0);
+        assert_eq!(v["adhkar"]["morning"]["total"], 7);
     }
 
     #[test]

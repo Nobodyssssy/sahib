@@ -2,8 +2,8 @@
 mod audio;
 #[cfg_attr(not(feature = "native-widget-experiment"), allow(dead_code))]
 mod countdown;
-#[cfg(target_os = "linux")]
-mod kwin_panel;
+#[cfg(not(windows))]
+mod linux;
 #[cfg(feature = "native-widget-experiment")]
 mod experiment;
 #[cfg(feature = "native-widget-experiment")]
@@ -21,14 +21,14 @@ mod session_timer;
 #[cfg(windows)]
 mod taskbar;
 #[cfg(not(windows))]
-#[path = "taskbar_stub.rs"]
+#[path = "linux/taskbar_stub.rs"]
 mod taskbar;
 #[cfg(feature = "native-widget-experiment")]
 mod taskbar_host;
 #[cfg(windows)]
 mod widget_watch;
 #[cfg(not(windows))]
-#[path = "widget_watch_stub.rs"]
+#[path = "linux/widget_watch_stub.rs"]
 mod widget_watch;
 use audio::{AudioJob, NativeAudio};
 use scheduler::Schedule;
@@ -227,60 +227,6 @@ fn show_main(app: &tauri::AppHandle) {
         let _ = w.set_focus();
     }
 }
-/// Linux: the same prayer panel Windows opens from its taskbar widget (desktop-widget.html), shown as a
-/// normal window. Opened by the Plasma widget (`sahib-desktop --widget`) and the tray menu; a second call hides it.
-fn toggle_panel(app: &tauri::AppHandle) {
-    let state = app.state::<DesktopState>();
-    let showing = app
-        .get_webview_window("widget")
-        .is_some_and(|w| w.is_visible().unwrap_or(false));
-    if showing {
-        let _ = desktop_hide_widget(app.clone());
-        return;
-    }
-    let prefs = {
-        let mut d = state.disk.lock().unwrap();
-        // In memory only: the panel must not reappear by itself at the next start.
-        d.prefs.widget_visible = true;
-        d.prefs.widget_mode = "floating".into();
-        d.prefs.clone()
-    };
-    state.widget_expanded.store(true, Ordering::Relaxed);
-    state
-        .widget_views
-        .lock()
-        .unwrap()
-        .entry("widget".into())
-        .or_default()
-        .expanded = true;
-    // The page reports its content height (desktop_widget_size); reuse it so the panel opens at its size.
-    let height = state
-        .widget_views
-        .lock()
-        .unwrap()
-        .get("widget")
-        .map(|v| v.height)
-        .filter(|h| *h >= 140.0)
-        .unwrap_or(560.0);
-    let handle = app.clone();
-    std::thread::spawn(move || {
-        ensure_widget_windows(&handle, &prefs);
-        let ui = handle.clone();
-        let _ = handle.run_on_main_thread(move || {
-            emit_state(&ui);
-            if let Some(w) = ui.get_webview_window("widget") {
-                let _ = w.set_size(tauri::LogicalSize::new(400.0, height));
-                let _ = w.center();
-                let _ = w.show();
-                let _ = w.unminimize();
-                let _ = w.set_focus();
-                // Wayland ignores set_position/set_focus; on Plasma, KWin raises and places the panel.
-                #[cfg(target_os = "linux")]
-                kwin_panel::present(&ui);
-            }
-        });
-    });
-}
 fn emit_state(app: &tauri::AppHandle) {
     let _ = app.emit("sahib:desktop-state", ());
 }
@@ -366,16 +312,10 @@ fn apply_widget(app: &tauri::AppHandle, p: &DesktopPrefs) {
     if widget_watch::quiescing() {
         return;
     }
-    // Windows places the taskbar/floating card here; on Linux toggle_panel owns the panel window.
+    // Windows places the taskbar/floating card here; on Linux the panel is a plain window.
     #[cfg(not(windows))]
     {
-        if !p.widget_visible {
-            for (label, w) in app.webview_windows() {
-                if is_widget(&label) {
-                    let _ = w.hide();
-                }
-            }
-        }
+        linux::panel::sync_visibility(app, p);
         return;
     }
     #[cfg(windows)]
@@ -779,7 +719,8 @@ fn candidate_tray_image(app: &tauri::AppHandle) -> tauri::Result<tauri::image::I
 fn handle_menu(app: &tauri::AppHandle, id: &str) {
     match id {
         "show" => show_main(app),
-        "panel" => toggle_panel(app),
+        #[cfg(not(windows))]
+        "panel" => linux::panel::toggle(app),
         "focus-widget" => {
             #[cfg(feature = "native-widget-experiment")]
             if native_widget::active(app) {
@@ -867,13 +808,7 @@ fn make_menu(app: &tauri::AppHandle, ar: bool) -> tauri::Result<Menu<tauri::Wry>
     #[cfg(not(windows))]
     {
         let _ = (&widget, &focus, &unlock);
-        let panel = MenuItem::with_id(
-            app,
-            "panel",
-            text("Prayer panel", "لوحة الصلاة"),
-            true,
-            None::<&str>,
-        )?;
+        let panel = MenuItem::with_id(app, "panel", text("Prayer panel", "لوحة الصلاة"), true, None::<&str>)?;
         Menu::with_items(app, &[&show, &panel, &stop, &quit])
     }
 }
@@ -976,7 +911,7 @@ fn desktop_adhkar_progress(
 ) -> Result<(), String> {
     require_main(&window)?;
     *app.state::<DesktopState>().adhkar_progress.lock().map_err(|e| e.to_string())? =
-        widget_state::Progress { morning, evening };
+        widget_state::Progress { morning, evening, at: widget_now_ms() };
     Ok(())
 }
 #[tauri::command]
@@ -1138,9 +1073,8 @@ fn desktop_widget_size(
     }
     view.height = height;
     drop(views);
-    // Linux: the panel is a plain window; fit it to the content so no transparent strip catches clicks.
     #[cfg(not(windows))]
-    let _ = window.set_size(tauri::LogicalSize::new(400.0, height));
+    linux::panel::fit(&window, height);
     let p = state.disk.lock().unwrap().prefs.clone();
     apply_widget(&app, &p);
     Ok(())
@@ -1249,9 +1183,8 @@ fn desktop_widget_action(
         experiment::request_refresh(&app);
         let _ = app.emit_to("main", "sahib:refresh-schedule", ());
     }
-    // Linux has no compact taskbar card to collapse to: Escape and the shortcuts into the app close the panel.
     #[cfg(not(windows))]
-    if !expanded && label == "widget" && action != "toggle" {
+    if linux::panel::closes_on(&action, expanded, label) {
         return desktop_hide_widget(app);
     }
     let prefs = state.disk.lock().unwrap().prefs.clone();
@@ -1488,37 +1421,6 @@ fn desktop_open_url(
         .map_err(|e| e.to_string())
 }
 
-/// Writes the plasmoid snapshot when it changes (plus a 60 s heartbeat). Atomic: temp file then rename.
-#[cfg(target_os = "linux")]
-fn publish_widget_state(app: &tauri::AppHandle, now: i64, last_key: &mut String, last_write: &mut i64) {
-    let state = app.state::<DesktopState>();
-    let progress = *state.adhkar_progress.lock().unwrap();
-    let (value, key) = {
-        let d = state.disk.lock().unwrap();
-        widget_state::build(now, &d.schedule, progress, d.prefs.widget_show_seconds)
-    };
-    if key == *last_key && now - *last_write < 60_000 {
-        return;
-    }
-    let Ok(dir) = app.path().data_dir().map(|p| p.join("sahib")) else { return };
-    let write = || -> std::io::Result<()> {
-        fs::create_dir_all(&dir)?;
-        let tmp = dir.join("widget-state.json.tmp");
-        fs::write(&tmp, serde_json::to_vec(&value)?)?;
-        fs::rename(tmp, dir.join("widget-state.json"))
-    };
-    match write() {
-        Ok(()) => {
-            *last_key = key;
-            *last_write = now;
-        }
-        Err(e) => {
-            *last_write = now;
-            eprintln!("[widget-state] {e}");
-        }
-    }
-}
-
 fn start_scheduler(app: tauri::AppHandle) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let mut refresh_at = 0;
@@ -1686,7 +1588,7 @@ fn start_scheduler(app: tauri::AppHandle) -> std::thread::JoinHandle<()> {
                 let _ = app.emit("sahib:desktop-alert", &event);
             }
             #[cfg(target_os = "linux")]
-            publish_widget_state(&app, now, &mut last_widget_key, &mut last_widget_write);
+            linux::plasmoid::publish(&app, now, &mut last_widget_key, &mut last_widget_write);
             if now >= refresh_at {
                 let _ = app.emit_to("main", "sahib:refresh-schedule", ());
                 #[cfg(feature = "native-widget-experiment")]
@@ -1715,11 +1617,13 @@ pub fn run() {
     tauri::Builder::default()
         .on_menu_event(|app, event| handle_menu(app, event.id.as_ref()))
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            // Linux: the Plasma widget runs `sahib-desktop --widget` to toggle the prayer panel.
+            #[cfg(not(windows))]
             if args.iter().any(|a| a == "--widget") {
-                toggle_panel(app)
-            } else {
-                show_main(app)
+                return linux::panel::toggle(app);
             }
+            let _ = args;
+            show_main(app)
         }))
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -1848,13 +1752,18 @@ pub fn run() {
             ensure_widget_windows(app.handle(), &prefs);
             position_widget(app.handle(), &prefs);
             apply_widget(app.handle(), &prefs);
+            // Linux: started by the Plasma widget (`--widget`), open only the prayer panel.
+            #[cfg(not(windows))]
             let panel_only = std::env::args().any(|a| a == "--widget");
+            #[cfg(windows)]
+            let panel_only = false;
             if !prefs.start_minimized && !panel_only {
                 show_main(app.handle());
             }
             *app.state::<DesktopState>().scheduler_worker.lock().unwrap()=Some(start_scheduler(app.handle().clone()));
+            #[cfg(not(windows))]
             if panel_only {
-                toggle_panel(app.handle());
+                linux::panel::toggle(app.handle());
             }
             let handle=app.handle().clone();
             let (widget_events, watch)=widget_watch::start();

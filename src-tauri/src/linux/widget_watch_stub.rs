@@ -67,7 +67,15 @@ impl Diagnostics {
     pub fn operation(&mut self, name: &str) {
         *self.operations.entry(name.into()).or_default() += 1;
     }
-    pub fn record<T: Serialize>(&mut self, _state_file: &std::path::Path, _label: &str, _reason: &str, _observation: Observation, _context: &T, _action: &str) {
+    pub fn record<T: Serialize>(
+        &mut self,
+        _state_file: &std::path::Path,
+        _label: &str,
+        _reason: &str,
+        _observation: Observation,
+        _context: &T,
+        _action: &str,
+    ) {
         self.audits += 1;
     }
 }
