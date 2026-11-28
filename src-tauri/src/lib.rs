@@ -2,6 +2,8 @@
 mod audio;
 #[cfg_attr(not(feature = "native-widget-experiment"), allow(dead_code))]
 mod countdown;
+#[cfg(target_os = "linux")]
+mod kwin_panel;
 #[cfg(feature = "native-widget-experiment")]
 mod experiment;
 #[cfg(feature = "native-widget-experiment")]
@@ -251,6 +253,15 @@ fn toggle_panel(app: &tauri::AppHandle) {
         .entry("widget".into())
         .or_default()
         .expanded = true;
+    // The page reports its content height (desktop_widget_size); reuse it so the panel opens at its size.
+    let height = state
+        .widget_views
+        .lock()
+        .unwrap()
+        .get("widget")
+        .map(|v| v.height)
+        .filter(|h| *h >= 140.0)
+        .unwrap_or(560.0);
     let handle = app.clone();
     std::thread::spawn(move || {
         ensure_widget_windows(&handle, &prefs);
@@ -258,12 +269,14 @@ fn toggle_panel(app: &tauri::AppHandle) {
         let _ = handle.run_on_main_thread(move || {
             emit_state(&ui);
             if let Some(w) = ui.get_webview_window("widget") {
-                // Wayland ignores positioning, so this is an ordinary titled window the compositor places.
-                let _ = w.set_size(tauri::LogicalSize::new(400.0, 800.0));
+                let _ = w.set_size(tauri::LogicalSize::new(400.0, height));
                 let _ = w.center();
                 let _ = w.show();
                 let _ = w.unminimize();
                 let _ = w.set_focus();
+                // Wayland ignores set_position/set_focus; on Plasma, KWin raises and places the panel.
+                #[cfg(target_os = "linux")]
+                kwin_panel::present(&ui);
             }
         });
     });
@@ -356,7 +369,13 @@ fn apply_widget(app: &tauri::AppHandle, p: &DesktopPrefs) {
     // Windows places the taskbar/floating card here; on Linux toggle_panel owns the panel window.
     #[cfg(not(windows))]
     {
-        let _ = (app, p);
+        if !p.widget_visible {
+            for (label, w) in app.webview_windows() {
+                if is_widget(&label) {
+                    let _ = w.hide();
+                }
+            }
+        }
         return;
     }
     #[cfg(windows)]
@@ -1119,6 +1138,9 @@ fn desktop_widget_size(
     }
     view.height = height;
     drop(views);
+    // Linux: the panel is a plain window; fit it to the content so no transparent strip catches clicks.
+    #[cfg(not(windows))]
+    let _ = window.set_size(tauri::LogicalSize::new(400.0, height));
     let p = state.disk.lock().unwrap().prefs.clone();
     apply_widget(&app, &p);
     Ok(())
@@ -1227,6 +1249,11 @@ fn desktop_widget_action(
         experiment::request_refresh(&app);
         let _ = app.emit_to("main", "sahib:refresh-schedule", ());
     }
+    // Linux has no compact taskbar card to collapse to: Escape and the shortcuts into the app close the panel.
+    #[cfg(not(windows))]
+    if !expanded && label == "widget" && action != "toggle" {
+        return desktop_hide_widget(app);
+    }
     let prefs = state.disk.lock().unwrap().prefs.clone();
     apply_widget(&app, &prefs);
     if action == "toggle" && expanded {
@@ -1239,8 +1266,15 @@ fn desktop_widget_action(
 }
 
 #[tauri::command]
-fn desktop_show_main(app: tauri::AppHandle) {
-    show_main(&app)
+fn desktop_show_main(window: tauri::WebviewWindow, app: tauri::AppHandle) {
+    show_main(&app);
+    // Linux: "Open Sahib" in the prayer panel replaces the panel with the app.
+    #[cfg(not(windows))]
+    if is_widget(window.label()) {
+        let _ = desktop_hide_widget(app);
+    }
+    #[cfg(windows)]
+    let _ = window;
 }
 
 #[tauri::command]
