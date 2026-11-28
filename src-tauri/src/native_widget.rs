@@ -922,7 +922,8 @@ unsafe fn paint(hwnd: HWND, label: &str, app: &tauri::AppHandle) {
     };
     let (surface, ink, muted, line, accent) =
         (colors[0], colors[1], colors[2], colors[3], colors[4]);
-    // Awqat style: gold before a prayer, red just after it, blinking yellow border until acknowledged.
+    // Awqat style: a thin gold bar on the bottom edge before a prayer, red just after it (the card keeps its
+    // colors); the bar fades gently in the last BLINK_MS before the prayer until acknowledged.
     let extra = {
         let ds = app.state::<DesktopState>();
         let d = ds.disk.lock().unwrap();
@@ -962,14 +963,15 @@ unsafe fn paint(hwnd: HWND, label: &str, app: &tauri::AppHandle) {
         at.unwrap_or(0) - warn_ms
     };
     let acked = ACK.load(std::sync::atomic::Ordering::Relaxed) >= state_start;
-    let blink = (soon || entered) && !acked && extra.2;
+    const BLINK_MS: i64 = 3 * 60_000;
+    let blink = soon && at.is_some_and(|t| t - now_w <= BLINK_MS) && !acked && extra.2;
     BLINKING.store(blink, std::sync::atomic::Ordering::Relaxed);
-    let (surface, ink, muted) = if soon {
-        (0x6c9eb0, 0x151515, 0x2d2d2d)
+    let edge: Option<u32> = if soon {
+        Some(0x2ca7d4)
     } else if entered {
-        (0x5a5ab8, 0xffffff, 0xf2f2f2)
+        Some(0x5a5ab8)
     } else {
-        (surface, ink, muted)
+        None
     };
     let mut ps: PAINTSTRUCT = std::mem::zeroed();
     let screen = BeginPaint(hwnd, &mut ps);
@@ -1380,25 +1382,19 @@ unsafe fn paint(hwnd: HWND, label: &str, app: &tauri::AppHandle) {
             );
         }
     }
-    if blink
-        && (std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis()
-            / 500)
-            % 2
-            == 0
-    {
+    if let Some(color) = edge {
         let t = u(3.).max(2);
-        let yellow = 0x1fd2ff;
-        for r in [
-            RECT { left: 0, top: 0, right: w, bottom: t },
-            RECT { left: 0, top: h - t, right: w, bottom: h },
-            RECT { left: 0, top: 0, right: t, bottom: h },
-            RECT { left: w - t, top: 0, right: w, bottom: h },
-        ] {
-            fill(dc, r, yellow);
-        }
+        // Blink: every other 700 ms the bar is drawn halfway to the card color, a soft pulse, not a flash.
+        let dim = blink
+            && (std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis()
+                / 700)
+                % 2
+                == 1;
+        let color = if dim { ((color & 0xfefefe) >> 1) + ((surface & 0xfefefe) >> 1) } else { color };
+        fill(dc, RECT { left: 0, top: h - t, right: w, bottom: h }, color);
     }
     if windows_sys::Win32::UI::Input::KeyboardAndMouse::GetFocus() == hwnd {
         let focus_rect = RECT {

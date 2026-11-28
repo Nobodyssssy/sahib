@@ -48,7 +48,7 @@ function reportPanelPhase(phase,renderStart=performance.now(),openId=widgetOpenI
   if(awq){const secs=entered?Math.floor((now-previous.at)/1000):0,since3=[Math.floor(secs/3600),Math.floor(secs/60)%60,secs%60].slice(0,state.prefs.widgetShowSeconds===false?2:3).map(v=>String(v).padStart(2,'0')).join(':');
    put('compact-name',entered?(ar?previous.nameAr:previous.name):next?(ar?next.nameAr:next.name):(ar?'صاحب':'Sahib'));put('compact-clock',entered?previous.clock:next?.clock||'—');put('compact-label',entered?(ar?'منذ':'Since'):(ar?'بعد':'After'));put('compact-countdown',entered?'+'+since3:value);}
   else put('compact-label',entered?agoLabel:(ar?'المتبقي':'Remaining'));
-  const curKey=entered?previous.at:next?.at,blink=state.prefs.widgetBlink!==false&&(entered||soonNow)&&ackKey!==curKey,mood=entered?'entered':soonNow?'soon':'idle';
+  const curKey=entered?previous.at:next?.at,blink=state.prefs.widgetBlink!==false&&soonNow&&next.at-now<=(state.prefs.widgetBlinkMinutes??3)*60000&&ackKey!==curKey,mood=entered?'entered':soonNow?'soon':'idle';
   document.body.dataset.entered=String(entered);document.body.dataset.state=mood;document.body.dataset.blink=String(blink);
   const soon=String(soonNow);if(document.body.dataset.soon!==soon)document.body.dataset.soon=soon;
  }
