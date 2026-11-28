@@ -27,12 +27,19 @@ function reportPanelPhase(phase,renderStart=performance.now(),openId=widgetOpenI
   if(!state||document.body.dataset.mode==='taskbar'&&!state.widgetExpanded)return;
   const measure=()=>{const card=el('widget'),style=getComputedStyle(card),children=[...card.children].filter(child=>getComputedStyle(child).display!=='none');const height=Math.ceil(children.reduce((sum,child)=>sum+child.getBoundingClientRect().height,0)+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom)+parseFloat(style.rowGap)*(children.length-1)+16);if(Math.abs(height-lastHeight)>=2){lastHeight=height;invoke('desktop_widget_size',{height}).catch(console.error);}};if(document.hidden)measure();else requestAnimationFrame(measure);
  }
+ /* Same rule as formatCountdownDisplay (js/prayer.js) and countdown.rs: seconds round up, HH:MM(:SS) from 10 min,
+    m:ss below, then Ns, so the last minute never reads 00:00 when seconds are hidden. */
+ function leftText(ms,showSeconds){
+  const pad=n=>String(n).padStart(2,'0'),secs=Math.ceil(ms/1000);
+  if(secs<=0)return state.schedule.language==='ar'?'الآن':'Now';
+  if(secs>=600)return pad(Math.floor(secs/3600))+':'+pad(Math.floor(secs%3600/60))+(showSeconds?':'+pad(secs%60):'');
+  return secs>=60?Math.floor(secs/60)+':'+pad(secs%60):secs+'s';
+ }
  function tick(){
   if(!state)return;const {now,next,day}=moments(),key=[next?.at,day?.start,state.schedule.validUntil<now].join(':');
   if(key!==tickKey){tickKey=key;renderContent();return;}
   renderTimerTick();
-  const seconds=next?Math.max(0,Math.floor((next.at-now)/1000)):0;
-  const value=next?[Math.floor(seconds/3600),Math.floor(seconds%3600/60),seconds%60].slice(0,state.prefs.widgetShowSeconds===false?2:3).map(v=>String(v).padStart(2,'0')).join(':'):'—';
+  const value=next?leftText(next.at-now,state.prefs.widgetShowSeconds!==false):'—';
   put('widget-countdown',value);put('compact-countdown',value);el('widget-countdown').setAttribute('aria-label',value+(state.schedule.language==='ar'?' متبقي':' remaining'));
   const previous=day?.prayers.filter(p=>p.at<=now).at(-1),progress=previous&&next?Math.max(0,Math.min(1,(now-previous.at)/(next.at-previous.at))):0;el('widget-compact').style.setProperty('--prayer-progress',String(Math.floor(progress*1000)/1000));
   const ar=state.schedule.language==='ar',since=previous?Math.floor((now-previous.at)/60000):-1,entered=!!previous&&since>=0&&since<15,soonNow=!entered&&!!next&&next.at-now<=state.prefs.widgetWarningMinutes*60000,awq=state.prefs.widgetStyle==='awqat';

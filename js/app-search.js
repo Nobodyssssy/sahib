@@ -17,6 +17,19 @@ function appSearchRecords(){
   if(typeof HIJRI_EVENTS!=='undefined')for(const ev of HIJRI_EVENTS)add('Calendar events',ar?ev.nameAr:ev.nameEn||ev.nameAr,'',JSON.stringify(ev),()=>openHijriEvent(ev.id));
   return out;
 }
+/* Typo-tolerant match over every record: index of record -> Fuse score (0 best). Cached per language and size.
+   Extended search makes each word a separate fuzzy term that must match (AND). */
+let _appSearchFuse=null,_appSearchFuseKey='';
+function appSearchFuzzy(records,norm,query){
+  if(typeof Fuse==='undefined')return new Map();
+  const key=(window.SAHIB_I18N?.language||'')+':'+records.length;
+  if(key!==_appSearchFuseKey){
+    _appSearchFuseKey=key;
+    _appSearchFuse=new Fuse(records.map((r,i)=>({i,title:norm(r.title),terms:norm(r.terms)})),{keys:[{name:'title',weight:2},{name:'terms',weight:1}],threshold:0.3,ignoreLocation:true,useExtendedSearch:true,includeScore:true,minMatchCharLength:2});
+  }
+  const q=norm(query).replace(/[|!^=$'"]/g,' ').trim();
+  return new Map(q?_appSearchFuse.search(q).map(h=>[h.item.i,h.score]):[]);
+}
 function openAppSearch(){
   _appSearchOrigin=document.activeElement;
   let ov=document.getElementById('ov-app-search');
@@ -30,11 +43,20 @@ function renderAppSearch(){
   const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f]/g,'').replace(/[أإآ]/g,'ا');
   const words=norm(query).split(/\s+/).filter(Boolean),records=appSearchRecords();
   const fuzzyIds=new Set(query?searchAdkar(query,{}).map(d=>d.id):[]);
+  const fuzzyRank=query?appSearchFuzzy(records,norm,query):new Map();
 
-  // Search every record in both languages; fuzzy adhkar search remains available locally.
-  const matches=records.filter(r=>!query?r.group==='Pages':((r.group==='Adhkar'&&fuzzyIds.has(r.id))||words.every(w=>norm(r.terms).includes(w))));
+  // Search every record in both languages. Exact words rank first; typo-tolerant (Fuse) matches follow.
+  const exact=r=>words.every(w=>norm(r.terms).includes(w));
+  const exactCount=query?records.filter(exact).length:0;
+  // With exact hits, keep only close fuzzy ones (a typo of the same word); without any, accept looser ones.
+  const fuzzyOk=i=>fuzzyRank.has(i)&&fuzzyRank.get(i)<=(exactCount?0.12:0.3);
+  const matches=records.filter((r,i)=>!query?r.group==='Pages':((r.group==='Adhkar'&&fuzzyIds.has(r.id))||exact(r)||fuzzyOk(i)));
+  const rank=r=>{const i=records.indexOf(r);return (norm(r.title).includes(norm(query))?0:exact(r)?1:2)+(fuzzyRank.get(i)??0.5);};
   const order=['Pages','Settings','Categories','Books','Names','Practices','Readings','Calendar events','Adhkar'];
-  _appSearchResults=order.flatMap(group=>matches.filter(r=>r.group===group).sort((a,b)=>Number(norm(b.title).includes(norm(query)))-Number(norm(a.title).includes(norm(query)))).slice(0,query?8:20));
+  const groups=order.map(group=>matches.filter(r=>r.group===group).sort((a,b)=>rank(a)-rank(b)));
+  // Groups follow their best hit (stable on ties), so an exact name is not buried under fuzzy book titles.
+  const best=g=>g.length?rank(g[0]):Infinity;
+  _appSearchResults=(query?groups.map((g,i)=>[g,i]).sort((a,b)=>best(a[0])-best(b[0])||a[1]-b[1]).map(x=>x[0]):groups).flatMap(g=>g.slice(0,query?8:20));
 
   const host=document.getElementById('app-search-results');let group='';
   host.innerHTML=_appSearchResults.length?_appSearchResults.map((r,i)=>{const heading=r.group!==group?`<h3>${esc(r.group)}</h3>`:'';group=r.group;return `${heading}<button class="app-search-result" onclick="openAppSearchResult(${i})"><span><strong>${esc(r.title)}</strong>${r.subtitle?`<small>${esc(r.subtitle)}</small>`:''}</span>${icon('arrow-left',16)}</button>`}).join(''):'<p class="app-search-empty">No results. Try another word.</p>';
