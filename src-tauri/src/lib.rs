@@ -284,19 +284,6 @@ fn build_extra_widget(app: &tauri::AppHandle, label: &str) -> tauri::Result<()> 
         .unwrap()
         .clone();
     config.label = label.into();
-    #[cfg(not(windows))]
-    {
-        // Linux: a normal, titled, resizable window instead of the borderless taskbar card.
-        config.decorations = true;
-        config.transparent = false;
-        config.always_on_top = false;
-        config.skip_taskbar = false;
-        config.resizable = true;
-        config.shadow = true;
-        config.width = 400.0;
-        config.height = 800.0;
-        config.title = "Sahib · Prayer panel".into();
-    }
     let builder = tauri::WebviewWindowBuilder::from_config(app, &config)?;
     #[cfg(any(debug_assertions, feature = "desktop-qa"))]
     let builder = if let Some(dir) = std::env::var_os("SAHIB_TEST_DATA_DIR")
@@ -1903,6 +1890,9 @@ pub fn run() {
                     app.exit(0);
                 }
             } else if let WindowEvent::Focused(false) = event {
+                // Windows: clicking away collapses the taskbar panel. Linux: KWin often denies focus to a
+                // window opened from the Plasma widget, which would collapse the panel the moment it opens.
+                #[cfg(windows)]
                 if is_widget(window.label()) {
                     let state=window.state::<DesktopState>();
                     let expanded={let mut views=state.widget_views.lock().unwrap();let view=views.entry(window.label().into()).or_default();let old=view.expanded;view.expanded=false;old};
