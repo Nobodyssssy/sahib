@@ -238,9 +238,9 @@ fn toggle_panel(app: &tauri::AppHandle) {
     }
     let prefs = {
         let mut d = state.disk.lock().unwrap();
+        // In memory only: the panel must not reappear by itself at the next start.
         d.prefs.widget_visible = true;
         d.prefs.widget_mode = "floating".into();
-        let _ = state.save(&d);
         d.prefs.clone()
     };
     state.widget_expanded.store(true, Ordering::Relaxed);
@@ -256,10 +256,13 @@ fn toggle_panel(app: &tauri::AppHandle) {
         ensure_widget_windows(&handle, &prefs);
         let ui = handle.clone();
         let _ = handle.run_on_main_thread(move || {
-            apply_widget(&ui, &prefs);
             emit_state(&ui);
             if let Some(w) = ui.get_webview_window("widget") {
+                // Wayland ignores positioning, so this is an ordinary titled window the compositor places.
+                let _ = w.set_size(tauri::LogicalSize::new(400.0, 800.0));
+                let _ = w.center();
                 let _ = w.show();
+                let _ = w.unminimize();
                 let _ = w.set_focus();
             }
         });
@@ -281,6 +284,19 @@ fn build_extra_widget(app: &tauri::AppHandle, label: &str) -> tauri::Result<()> 
         .unwrap()
         .clone();
     config.label = label.into();
+    #[cfg(not(windows))]
+    {
+        // Linux: a normal, titled, resizable window instead of the borderless taskbar card.
+        config.decorations = true;
+        config.transparent = false;
+        config.always_on_top = false;
+        config.skip_taskbar = false;
+        config.resizable = true;
+        config.shadow = true;
+        config.width = 400.0;
+        config.height = 800.0;
+        config.title = "Sahib · Prayer panel".into();
+    }
     let builder = tauri::WebviewWindowBuilder::from_config(app, &config)?;
     #[cfg(any(debug_assertions, feature = "desktop-qa"))]
     let builder = if let Some(dir) = std::env::var_os("SAHIB_TEST_DATA_DIR")
@@ -350,6 +366,13 @@ fn apply_widget(app: &tauri::AppHandle, p: &DesktopPrefs) {
     if widget_watch::quiescing() {
         return;
     }
+    // Windows places the taskbar/floating card here; on Linux toggle_panel owns the panel window.
+    #[cfg(not(windows))]
+    {
+        let _ = (app, p);
+        return;
+    }
+    #[cfg(windows)]
     #[cfg(feature = "native-widget-experiment")]
     if experiment::mode() != "keep" && !p.widget_visible {
         app.state::<DesktopState>()
@@ -1709,10 +1732,16 @@ pub fn run() {
                 .unwrap_or(dir);
             fs::create_dir_all(&dir)?;
             let file = dir.join("desktop-state.json");
-            let disk: DiskState = fs::read(&file)
+            #[allow(unused_mut)]
+            let mut disk: DiskState = fs::read(&file)
                 .ok()
                 .and_then(|b| serde_json::from_slice(&b).ok())
                 .unwrap_or_default();
+            // Linux has no taskbar widget; the prayer panel opens on demand and never at startup.
+            #[cfg(not(windows))]
+            {
+                disk.prefs.widget_visible = false;
+            }
             let prefs = disk.prefs.clone();
             let ar = disk.schedule.language == "ar";
             let audio_app=app.handle().clone();
