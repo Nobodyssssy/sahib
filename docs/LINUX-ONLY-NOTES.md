@@ -24,6 +24,8 @@ Branch `codex/linux-tauri`. Everything below was built for Linux first. Items ma
 | Approximate location from the public IP (ipwho.is, then ipapi.co) when the user presses "Use my location", labelled "(approximate, from IP)" (**Linux only**; WebKitGTK has no working geolocation here) | `requestIpLocation` in `js/prayer.js` | Windows keeps GPS |
 | Linux desktop settings tab: start at login, start in tray, close to tray, how to add the Plasma widget, test notification (**Linux only**); the Windows taskbar/floating-widget options are not shown | `linuxSettings` in `js/desktop.js` | Windows keeps its tab |
 | Linux tray menu: Open Sahib, Stop audio, Quit (**Linux only**) | `make_menu` in `lib.rs` | Windows menu unchanged |
+| Prayer panel on Linux: `sahib-desktop --widget` (Plasma widget click, tray menu "Prayer panel") toggles the same panel window Windows shows from its taskbar widget (timetable, daily practice, timer, Open Sahib); it is a normal window because Wayland ignores positioning (**Linux only** entry point; panel code is shared) | `toggle_panel` in `lib.rs`, `desktop-widget.html` | Windows uses the taskbar widget |
+| Plasma widget settings: panel text style (name + countdown / name + time / both / countdown only) and "Show seconds" (app setting, also read by the panel) | `contents/config/`, `configGeneral.qml`, `linuxSettings` | n/a |
 | Plasma widget is Awqat Salaat style: compact name + countdown, "Now", then elapsed "+m:ss" for 10 min, popup with the day's prayer times, hijri date, adhkar progress bars, middle-click opens Sahib | `packaging/plasma/` | n/a |
 
 ## To do for the Win11 version later

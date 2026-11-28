@@ -14,7 +14,7 @@ const ENTERED_MS: i64 = 10 * 60_000;
 const PRAYERS: [&str; 5] = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
 
 /// Returns (state, change key). The key excludes `updatedAt`, so equal keys need no rewrite.
-pub fn build(now: i64, schedule: &Schedule, progress: Progress) -> (Value, String) {
+pub fn build(now: i64, schedule: &Schedule, progress: Progress, show_seconds: bool) -> (Value, String) {
     let next: Option<&Moment> = schedule.prayers.iter().filter(|p| p.at > now).min_by_key(|p| p.at);
     let entered: Option<&Moment> = schedule
         .widget_days
@@ -43,6 +43,7 @@ pub fn build(now: i64, schedule: &Schedule, progress: Progress) -> (Value, Strin
         "version": 1,
         "updatedAt": now,
         "language": schedule.language,
+        "showSeconds": show_seconds,
         "phase": phase,
         "leadMinutes": lead_ms / 60_000,
         "next": next.map(moment),
@@ -54,7 +55,7 @@ pub fn build(now: i64, schedule: &Schedule, progress: Progress) -> (Value, Strin
         },
     });
     let key = format!(
-        "{phase}|{:?}|{:?}|{}|{:?}|{:?}",
+        "{phase}|{:?}|{:?}|{}|{:?}|{:?}|{show_seconds}",
         next.map(|n| (&n.name, n.at)),
         entered.map(|n| (&n.name, n.at)),
         schedule.language,
@@ -87,7 +88,7 @@ mod tests {
         }
     }
     fn phase(now: i64, lead: i64) -> String {
-        build(now, &schedule(lead), Progress::default()).0["phase"].as_str().unwrap().to_string()
+        build(now, &schedule(lead), Progress::default(), true).0["phase"].as_str().unwrap().to_string()
     }
 
     #[test]
@@ -103,7 +104,7 @@ mod tests {
     #[test]
     fn lead_minutes_follow_the_schedule_and_default_to_ten() {
         assert_eq!(phase(T - 60 * MIN, 120), "approaching");
-        assert_eq!(build(T - 60 * MIN, &schedule(0), Progress::default()).0["leadMinutes"], 10);
+        assert_eq!(build(T - 60 * MIN, &schedule(0), Progress::default(), true).0["leadMinutes"], 10);
     }
 
     #[test]
@@ -114,23 +115,23 @@ mod tests {
     #[test]
     fn next_prayer_is_the_first_future_one_and_progress_is_included() {
         let p = Progress { morning: (3, 7), evening: (0, 5) };
-        let (v, _) = build(T - 5 * MIN, &schedule(10), p);
+        let (v, _) = build(T - 5 * MIN, &schedule(10), p, true);
         assert_eq!(v["next"]["name"], "Asr");
         assert_eq!(v["next"]["at"], T);
         assert_eq!(v["adhkar"]["morning"]["done"], 3);
         assert_eq!(v["adhkar"]["evening"]["total"], 5);
-        let (after, _) = build(T + 20 * MIN, &schedule(10), p);
+        let (after, _) = build(T + 20 * MIN, &schedule(10), p, true);
         assert_eq!(after["next"]["name"], "Maghrib");
     }
 
     #[test]
     fn key_ignores_time_but_tracks_phase_and_progress() {
         let s = schedule(10);
-        let a = build(T - 30 * MIN, &s, Progress::default()).1;
-        let b = build(T - 29 * MIN, &s, Progress::default()).1;
+        let a = build(T - 30 * MIN, &s, Progress::default(), true).1;
+        let b = build(T - 29 * MIN, &s, Progress::default(), true).1;
         assert_eq!(a, b);
-        assert_ne!(a, build(T - 5 * MIN, &s, Progress::default()).1);
-        assert_ne!(a, build(T - 30 * MIN, &s, Progress { morning: (1, 7), evening: (0, 0) }).1);
+        assert_ne!(a, build(T - 5 * MIN, &s, Progress::default(), true).1);
+        assert_ne!(a, build(T - 30 * MIN, &s, Progress { morning: (1, 7), evening: (0, 0) }, true).1);
     }
 
     #[test]
@@ -140,18 +141,28 @@ mod tests {
         s.widget_days[0].end = T + 12 * 60 * MIN;
         s.widget_days[0].label = "Friday".into();
         s.widget_days[0].hijri = "1 Rajab".into();
-        let (v, _) = build(T, &s, Progress::default());
+        let (v, _) = build(T, &s, Progress::default(), true);
         assert_eq!(v["today"]["label"], "Friday");
         assert_eq!(v["today"]["hijri"], "1 Rajab");
         let names: Vec<&str> = v["today"]["prayers"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
         assert_eq!(names, ["Dhuhr", "Sunrise", "Asr"]);
-        let (outside, _) = build(T + 13 * 60 * MIN, &s, Progress::default());
+        let (outside, _) = build(T + 13 * 60 * MIN, &s, Progress::default(), true);
         assert!(outside["today"].is_null());
     }
 
     #[test]
+    fn show_seconds_is_exported_and_tracked_in_the_key() {
+        let s = schedule(10);
+        let (on, key_on) = build(T - 30 * MIN, &s, Progress::default(), true);
+        let (off, key_off) = build(T - 30 * MIN, &s, Progress::default(), false);
+        assert_eq!(on["showSeconds"], true);
+        assert_eq!(off["showSeconds"], false);
+        assert_ne!(key_on, key_off);
+    }
+
+    #[test]
     fn empty_schedule_has_no_next() {
-        let (v, _) = build(T, &Schedule::default(), Progress::default());
+        let (v, _) = build(T, &Schedule::default(), Progress::default(), true);
         assert!(v["next"].is_null());
         assert_eq!(v["phase"], "quiet");
     }

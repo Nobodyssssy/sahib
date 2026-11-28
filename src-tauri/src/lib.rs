@@ -225,6 +225,46 @@ fn show_main(app: &tauri::AppHandle) {
         let _ = w.set_focus();
     }
 }
+/// Linux: the same prayer panel Windows opens from its taskbar widget (desktop-widget.html), shown as a
+/// normal window. Opened by the Plasma widget (`sahib-desktop --widget`) and the tray menu; a second call hides it.
+fn toggle_panel(app: &tauri::AppHandle) {
+    let state = app.state::<DesktopState>();
+    let showing = app
+        .get_webview_window("widget")
+        .is_some_and(|w| w.is_visible().unwrap_or(false));
+    if showing {
+        let _ = desktop_hide_widget(app.clone());
+        return;
+    }
+    let prefs = {
+        let mut d = state.disk.lock().unwrap();
+        d.prefs.widget_visible = true;
+        d.prefs.widget_mode = "floating".into();
+        let _ = state.save(&d);
+        d.prefs.clone()
+    };
+    state.widget_expanded.store(true, Ordering::Relaxed);
+    state
+        .widget_views
+        .lock()
+        .unwrap()
+        .entry("widget".into())
+        .or_default()
+        .expanded = true;
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        ensure_widget_windows(&handle, &prefs);
+        let ui = handle.clone();
+        let _ = handle.run_on_main_thread(move || {
+            apply_widget(&ui, &prefs);
+            emit_state(&ui);
+            if let Some(w) = ui.get_webview_window("widget") {
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        });
+    });
+}
 fn emit_state(app: &tauri::AppHandle) {
     let _ = app.emit("sahib:desktop-state", ());
 }
@@ -710,6 +750,7 @@ fn candidate_tray_image(app: &tauri::AppHandle) -> tauri::Result<tauri::image::I
 fn handle_menu(app: &tauri::AppHandle, id: &str) {
     match id {
         "show" => show_main(app),
+        "panel" => toggle_panel(app),
         "focus-widget" => {
             #[cfg(feature = "native-widget-experiment")]
             if native_widget::active(app) {
@@ -791,13 +832,20 @@ fn make_menu(app: &tauri::AppHandle, ar: bool) -> tauri::Result<Menu<tauri::Wry>
         true,
         None::<&str>,
     )?;
-    // The floating/taskbar widget exists on Windows only; Linux uses the Plasma panel widget.
+    // The taskbar widget exists on Windows only; Linux gets the prayer panel window instead.
     #[cfg(windows)]
     return Menu::with_items(app, &[&show, &widget, &focus, &unlock, &stop, &quit]);
     #[cfg(not(windows))]
     {
         let _ = (&widget, &focus, &unlock);
-        Menu::with_items(app, &[&show, &stop, &quit])
+        let panel = MenuItem::with_id(
+            app,
+            "panel",
+            text("Prayer panel", "لوحة الصلاة"),
+            true,
+            None::<&str>,
+        )?;
+        Menu::with_items(app, &[&show, &panel, &stop, &quit])
     }
 }
 fn play(app: &tauri::AppHandle, id: &str, volume: f32) -> Result<(), String> {
@@ -1403,7 +1451,7 @@ fn publish_widget_state(app: &tauri::AppHandle, now: i64, last_key: &mut String,
     let progress = *state.adhkar_progress.lock().unwrap();
     let (value, key) = {
         let d = state.disk.lock().unwrap();
-        widget_state::build(now, &d.schedule, progress)
+        widget_state::build(now, &d.schedule, progress, d.prefs.widget_show_seconds)
     };
     if key == *last_key && now - *last_write < 60_000 {
         return;
@@ -1622,8 +1670,12 @@ fn start_scheduler(app: tauri::AppHandle) -> std::thread::JoinHandle<()> {
 pub fn run() {
     tauri::Builder::default()
         .on_menu_event(|app, event| handle_menu(app, event.id.as_ref()))
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            show_main(app)
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if args.iter().any(|a| a == "--widget") {
+                toggle_panel(app)
+            } else {
+                show_main(app)
+            }
         }))
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -1746,10 +1798,14 @@ pub fn run() {
             ensure_widget_windows(app.handle(), &prefs);
             position_widget(app.handle(), &prefs);
             apply_widget(app.handle(), &prefs);
-            if !prefs.start_minimized {
+            let panel_only = std::env::args().any(|a| a == "--widget");
+            if !prefs.start_minimized && !panel_only {
                 show_main(app.handle());
             }
             *app.state::<DesktopState>().scheduler_worker.lock().unwrap()=Some(start_scheduler(app.handle().clone()));
+            if panel_only {
+                toggle_panel(app.handle());
+            }
             let handle=app.handle().clone();
             let (widget_events, watch)=widget_watch::start();
             *app.state::<DesktopState>().widget_watch.lock().unwrap()=Some(watch);

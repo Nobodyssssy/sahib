@@ -13,6 +13,7 @@ PlasmoidItem {
     property var snap: null
     property double nowMs: Date.now()
     readonly property var current: Logic.view(snap, nowMs, false)
+    readonly property var compactText: Logic.compact(current, Plasmoid.configuration.displayStyle)
     readonly property string readCommand: "cat \"${XDG_DATA_HOME:-$HOME/.local/share}/sahib/widget-state.json\" 2>/dev/null"
     readonly property color accentColor: current.phase === "entered" ? Kirigami.Theme.positiveTextColor
         : current.phase === "approaching" ? Kirigami.Theme.neutralTextColor : "transparent"
@@ -26,8 +27,17 @@ PlasmoidItem {
     function openSahib() {
         launcher.connectSource("sahib-desktop >/dev/null 2>&1 &")
     }
+    // The same prayer panel Windows shows (timetable, practice, timer); a second call hides it.
+    function togglePanel() {
+        launcher.connectSource("sahib-desktop --widget >/dev/null 2>&1 &")
+    }
 
     Plasmoid.contextualActions: [
+        PlasmaCore.Action {
+            text: "Prayer panel"
+            icon.name: "view-calendar-time-spent"
+            onTriggered: root.togglePanel()
+        },
         PlasmaCore.Action {
             text: "Open Sahib"
             icon.name: "window-new"
@@ -74,7 +84,7 @@ PlasmoidItem {
             if (mouse.button === Qt.MiddleButton)
                 root.openSahib()
             else
-                root.expanded = !root.expanded
+                root.togglePanel()
         }
 
         RowLayout {
@@ -90,11 +100,12 @@ PlasmoidItem {
                 color: root.accentColor
             }
             PlasmaComponents.Label {
-                text: root.current.state === "next" || root.current.state === "entered" ? root.current.title : "Sahib"
+                text: root.compactText.name
+                visible: text.length > 0
                 font.weight: Font.DemiBold
             }
             PlasmaComponents.Label {
-                text: root.current.text
+                text: root.compactText.text
                 font.features: { "tnum": 1 }
             }
         }
@@ -208,11 +219,18 @@ PlasmoidItem {
             value: root.snap && root.snap.adhkar ? root.snap.adhkar.evening.done : 0
         }
 
-        PlasmaComponents.Button {
-            text: "Open Sahib"
-            icon.name: "window-new"
-            onClicked: root.openSahib()
+        RowLayout {
             Layout.alignment: Qt.AlignRight
+            PlasmaComponents.Button {
+                text: "Prayer panel"
+                icon.name: "view-calendar-time-spent"
+                onClicked: root.togglePanel()
+            }
+            PlasmaComponents.Button {
+                text: "Open Sahib"
+                icon.name: "window-new"
+                onClicked: root.openSahib()
+            }
         }
     }
 }

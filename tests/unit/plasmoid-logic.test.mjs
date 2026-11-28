@@ -10,7 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const file = path.join(root, 'packaging', 'plasma', 'org.sahib.nextprayer', 'contents', 'ui', 'logic.js');
 const ctx = vm.createContext({});
 vm.runInContext(fs.readFileSync(file, 'utf8').replace('.pragma library', ''), ctx);
-const { countdown, parse, isStale, view, progressText, elapsed, dayRows } = ctx;
+const { countdown, parse, isStale, view, progressText, elapsed, dayRows, compact } = ctx;
 
 const T = 1_800_000_000_000;
 const snap = (extra = {}) => ({ version: 1, updatedAt: T - 5000, leadMinutes: 10, phase: 'quiet', next: { name: 'Asr', nameAr: 'العصر', at: T, clock: '15:30' }, entered: null, adhkar: { morning: { done: 3, total: 7 }, evening: { done: 0, total: 5 } }, ...extra });
@@ -92,4 +92,33 @@ test('day rows mark next, current and past; Sunrise is never the current prayer'
   assert.equal(dayRows(s, T, true)[3].name, 'a');
   assert.equal(dayRows(null, T, false).length, 0);
   assert.equal(dayRows(snap(), T, false).length, 0);
+});
+
+test('hiding seconds: whole minutes rounded up, HH:MM from an hour, never 0 min before T', () => {
+  assert.equal(countdown(3_725_000, '', false), '01:03');
+  assert.equal(countdown(3_600_000, '', false), '01:00');
+  assert.equal(countdown(300_000, '', false), '5 min');
+  assert.equal(countdown(61_000, '', false), '2 min');
+  assert.equal(countdown(1_000, '', false), '1 min');
+  assert.equal(countdown(0, '', false), 'Now');
+  assert.equal(elapsed(125_000, false), '+2 min');
+  assert.equal(elapsed(10_000, false), '+1 min');
+});
+
+test('view honours showSeconds from the snapshot', () => {
+  const s = snap({ showSeconds: false });
+  assert.equal(view(s, T - 5 * 60000, false).text, '5 min');
+  assert.equal(view(snap({ showSeconds: true }), T - 5 * 60000, false).text, '5:00');
+});
+
+test('compact panel text styles', () => {
+  const v = view(snap(), T - 3600000 * 2, false);
+  assert.deepEqual({ ...compact(v, 'countdown') }, { name: 'Asr', text: '02:00:00' });
+  assert.deepEqual({ ...compact(v, 'time') }, { name: 'Asr', text: '15:30' });
+  assert.deepEqual({ ...compact(v, 'both') }, { name: 'Asr', text: '15:30 \u00b7 02:00:00' });
+  assert.deepEqual({ ...compact(v, 'countdownOnly') }, { name: '', text: '02:00:00' });
+  const now = view(snap(), T, false);
+  assert.deepEqual({ ...compact(now, 'time') }, { name: 'Asr', text: 'Now' });
+  const off = view(null, T, false);
+  assert.equal(compact(off, 'time').name, 'Sahib');
 });
