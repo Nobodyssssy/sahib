@@ -152,6 +152,11 @@ async function getLocation(forceRefresh = false){
 
 /* ── Explicit GPS request — ONLY called from a user gesture ── */
 async function requestGPSLocation(){
+  /* WebKitGTK needs GeoClue plus a permission prompt the shell does not provide, and GeoClue sends the
+     network position to an online service. The Linux app therefore has no automatic location. */
+  if(window.SahibDesktop && window.SahibDesktop.available && isLinuxDesktopUA()){
+    throw new Error('Automatic location is not available in the Linux app. Search for your city instead.');
+  }
   if(!navigator.geolocation){
     throw new Error('Geolocation not supported by this browser');
   }

@@ -21,6 +21,8 @@ Branch `codex/linux-tauri`. Everything below was built for Linux first. Items ma
 | Linux CI job on ubuntu-22.04: unit tests, `npm run verify`, cargo test, clippy, deb/AppImage build, no artifact upload (**Linux only**) | `.github/workflows/linux-ci.yml` | `windows-preview.yml` untouched |
 | Settings > Diagnostics tab (day key vs last reset, next reset, visibility, notification permission, audio, schedule, prayer times cached/live, storage, version) and `store.nextResetAt` (**Shared**, works on every platform) | `js/settings.js`, `js/store.js`, `index.html` | Appears on Windows too once merged; not run there |
 
+| No automatic location in the Linux app: Use GPS buttons hidden, city search only (**Linux only**) | `js/prayer.js`, `js/desktop.js`, `css/desktop.css` | Windows keeps GPS |
+
 ## To do for the Win11 version later
 - Port the discrete alerts (approaching / entered / elapsed) to the native Windows widget and drop its amber recolor and blink (`native_widget.rs`, `widget_warning_minutes`, `widget_blink`).
 - Decide whether Windows keeps the lead chime or uses the optional approach tone.
