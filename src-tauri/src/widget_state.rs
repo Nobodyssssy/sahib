@@ -31,6 +31,14 @@ pub fn build(now: i64, schedule: &Schedule, progress: Progress) -> (Value, Strin
         "quiet"
     };
     let moment = |m: &Moment| json!({"name": m.name, "nameAr": m.name_ar, "at": m.at, "clock": m.clock});
+    let day = schedule.widget_days.iter().find(|d| d.start <= now && now < d.end);
+    let today = day.map(|d| {
+        json!({
+            "label": d.label,
+            "hijri": d.hijri,
+            "prayers": d.prayers.iter().map(moment).collect::<Vec<_>>(),
+        })
+    });
     let value = json!({
         "version": 1,
         "updatedAt": now,
@@ -39,17 +47,19 @@ pub fn build(now: i64, schedule: &Schedule, progress: Progress) -> (Value, Strin
         "leadMinutes": lead_ms / 60_000,
         "next": next.map(moment),
         "entered": entered.map(moment),
+        "today": today,
         "adhkar": {
             "morning": {"done": progress.morning.0, "total": progress.morning.1},
             "evening": {"done": progress.evening.0, "total": progress.evening.1},
         },
     });
     let key = format!(
-        "{phase}|{:?}|{:?}|{}|{:?}",
+        "{phase}|{:?}|{:?}|{}|{:?}|{:?}",
         next.map(|n| (&n.name, n.at)),
         entered.map(|n| (&n.name, n.at)),
         schedule.language,
-        progress
+        progress,
+        day.map(|d| (d.start, d.prayers.iter().map(|p| p.at).collect::<Vec<_>>()))
     );
     (value, key)
 }
@@ -121,6 +131,22 @@ mod tests {
         assert_eq!(a, b);
         assert_ne!(a, build(T - 5 * MIN, &s, Progress::default()).1);
         assert_ne!(a, build(T - 30 * MIN, &s, Progress { morning: (1, 7), evening: (0, 0) }).1);
+    }
+
+    #[test]
+    fn today_lists_the_current_days_prayers_with_label() {
+        let mut s = schedule(10);
+        s.widget_days[0].start = T - 12 * 60 * MIN;
+        s.widget_days[0].end = T + 12 * 60 * MIN;
+        s.widget_days[0].label = "Friday".into();
+        s.widget_days[0].hijri = "1 Rajab".into();
+        let (v, _) = build(T, &s, Progress::default());
+        assert_eq!(v["today"]["label"], "Friday");
+        assert_eq!(v["today"]["hijri"], "1 Rajab");
+        let names: Vec<&str> = v["today"]["prayers"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["Dhuhr", "Sunrise", "Asr"]);
+        let (outside, _) = build(T + 13 * 60 * MIN, &s, Progress::default());
+        assert!(outside["today"].is_null());
     }
 
     #[test]

@@ -21,7 +21,10 @@ Branch `codex/linux-tauri`. Everything below was built for Linux first. Items ma
 | Linux CI job on ubuntu-22.04: unit tests, `npm run verify`, cargo test, clippy, deb/AppImage build, no artifact upload (**Linux only**) | `.github/workflows/linux-ci.yml` | `windows-preview.yml` untouched |
 | Settings > Diagnostics tab (day key vs last reset, next reset, visibility, notification permission, audio, schedule, prayer times cached/live, storage, version) and `store.nextResetAt` (**Shared**, works on every platform) | `js/settings.js`, `js/store.js`, `index.html` | Appears on Windows too once merged; not run there |
 
-| No automatic location in the Linux app: Use GPS buttons hidden, city search only (**Linux only**) | `js/prayer.js`, `js/desktop.js`, `css/desktop.css` | Windows keeps GPS |
+| Approximate location from the public IP (ipwho.is, then ipapi.co) when the user presses "Use my location", labelled "(approximate, from IP)" (**Linux only**; WebKitGTK has no working geolocation here) | `requestIpLocation` in `js/prayer.js` | Windows keeps GPS |
+| Linux desktop settings tab: start at login, start in tray, close to tray, how to add the Plasma widget, test notification (**Linux only**); the Windows taskbar/floating-widget options are not shown | `linuxSettings` in `js/desktop.js` | Windows keeps its tab |
+| Linux tray menu: Open Sahib, Stop audio, Quit (**Linux only**) | `make_menu` in `lib.rs` | Windows menu unchanged |
+| Plasma widget is Awqat Salaat style: compact name + countdown, "Now", then elapsed "+m:ss" for 10 min, popup with the day's prayer times, hijri date, adhkar progress bars, middle-click opens Sahib | `packaging/plasma/` | n/a |
 
 ## To do for the Win11 version later
 - Port the discrete alerts (approaching / entered / elapsed) to the native Windows widget and drop its amber recolor and blink (`native_widget.rs`, `widget_warning_minutes`, `widget_blink`).

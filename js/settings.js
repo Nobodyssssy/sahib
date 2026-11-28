@@ -117,9 +117,9 @@ async function _hydratePrayerLocation(){
   try{
     const loc = await getLocation();
     const label = loc.label || `${Number(loc.lat).toFixed(3)}, ${Number(loc.lng).toFixed(3)}`;
-    el.textContent = `${label} · ${loc.manual ? 'manual' : 'GPS'} · saved ${_settingsAgo(loc.ts)}`;
+    el.textContent = `${label} · ${loc.manual ? 'manual' : 'automatic'} · saved ${_settingsAgo(loc.ts)}`;
   }catch(err){
-    el.textContent = 'No location set — choose a city or use GPS.';
+    el.textContent = 'No location set — choose a city or use your location.';
   }
 }
 
@@ -323,7 +323,7 @@ async function _prayerHTML(){
           <div class="settings-row-desc" id="settings-location-desc">Loading…</div>
         </div>
         <div class="settings-row-actions">
-          <button type="button" class="btn-cancel" onclick="useGPSLocation()">Use GPS</button>
+          <button type="button" class="btn-cancel" onclick="useGPSLocation()">Use my location</button>
           <button type="button" class="btn-save" onclick="openLocationPicker()">Change</button>
         </div>
       </div>

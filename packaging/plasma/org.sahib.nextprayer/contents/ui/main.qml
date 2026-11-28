@@ -68,8 +68,14 @@ PlasmoidItem {
         id: compact
         Layout.minimumWidth: row.implicitWidth + Kirigami.Units.largeSpacing
         Layout.preferredWidth: row.implicitWidth + Kirigami.Units.largeSpacing
+        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
         hoverEnabled: true
-        onClicked: root.openSahib()
+        onClicked: mouse => {
+            if (mouse.button === Qt.MiddleButton)
+                root.openSahib()
+            else
+                root.expanded = !root.expanded
+        }
 
         RowLayout {
             id: row
@@ -84,8 +90,7 @@ PlasmoidItem {
                 color: root.accentColor
             }
             PlasmaComponents.Label {
-                text: root.current.state === "next" ? root.current.title : (root.current.state === "entered" ? "" : "Sahib")
-                visible: text.length > 0
+                text: root.current.state === "next" || root.current.state === "entered" ? root.current.title : "Sahib"
                 font.weight: Font.DemiBold
             }
             PlasmaComponents.Label {
@@ -96,10 +101,23 @@ PlasmoidItem {
     }
 
     fullRepresentation: ColumnLayout {
+        id: full
         spacing: Kirigami.Units.smallSpacing
-        Layout.minimumWidth: Kirigami.Units.gridUnit * 14
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 16
+        Layout.minimumHeight: Kirigami.Units.gridUnit * 18
+
+        readonly property var rows: Logic.dayRows(root.snap, root.nowMs, false)
+
+        PlasmaComponents.Label {
+            visible: !!root.snap && !!root.snap.today && root.current.state !== "offline"
+            text: root.snap && root.snap.today ? root.snap.today.label + (root.snap.today.hijri ? "  \u00b7  " + root.snap.today.hijri : "") : ""
+            opacity: 0.7
+            elide: Text.ElideRight
+            Layout.fillWidth: true
+        }
 
         RowLayout {
+            spacing: Kirigami.Units.smallSpacing
             Rectangle {
                 visible: root.current.phase !== "quiet"
                 implicitWidth: Kirigami.Units.smallSpacing * 2
@@ -109,26 +127,92 @@ PlasmoidItem {
             }
             Kirigami.Heading {
                 level: 2
-                text: root.current.title + (root.current.clock ? "  " + root.current.clock : "")
+                text: root.current.title
+            }
+            Item { Layout.fillWidth: true }
+            Kirigami.Heading {
+                level: 2
+                text: root.current.text
+                font.features: { "tnum": 1 }
             }
         }
-        PlasmaComponents.Label {
-            text: root.current.text
-            font.pointSize: Kirigami.Theme.defaultFont.pointSize * 2
-            font.features: { "tnum": 1 }
+
+        Kirigami.Separator { Layout.fillWidth: true }
+
+        Repeater {
+            model: full.rows
+            delegate: Rectangle {
+                required property var modelData
+                Layout.fillWidth: true
+                implicitHeight: dayRow.implicitHeight + Kirigami.Units.smallSpacing * 2
+                radius: Kirigami.Units.cornerRadius
+                color: modelData.status === "next" ? Qt.alpha(Kirigami.Theme.highlightColor, 0.18) : "transparent"
+                opacity: modelData.status === "past" ? 0.55 : 1
+
+                RowLayout {
+                    id: dayRow
+                    anchors.fill: parent
+                    anchors.leftMargin: Kirigami.Units.largeSpacing
+                    anchors.rightMargin: Kirigami.Units.largeSpacing
+                    Rectangle {
+                        implicitWidth: Kirigami.Units.smallSpacing * 2
+                        implicitHeight: implicitWidth
+                        radius: implicitWidth / 2
+                        color: modelData.status === "current" ? Kirigami.Theme.positiveTextColor
+                            : modelData.status === "next" ? Kirigami.Theme.highlightColor : "transparent"
+                    }
+                    PlasmaComponents.Label {
+                        text: modelData.name
+                        font.weight: modelData.status === "next" ? Font.Bold : Font.Normal
+                        Layout.fillWidth: true
+                    }
+                    PlasmaComponents.Label {
+                        text: modelData.clock
+                        font.weight: modelData.status === "next" ? Font.Bold : Font.Normal
+                        font.features: { "tnum": 1 }
+                    }
+                }
+            }
         }
+
+        PlasmaComponents.Label {
+            visible: full.rows.length === 0
+            text: root.current.state === "offline" ? root.current.text : "Prayer times load after Sahib syncs its schedule."
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+            opacity: 0.7
+        }
+
+        Kirigami.Separator { Layout.fillWidth: true }
+
         PlasmaComponents.Label {
             visible: !!root.snap && root.current.state !== "offline"
             text: "Morning adhkar  " + Logic.progressText(root.snap && root.snap.adhkar && root.snap.adhkar.morning)
+        }
+        PlasmaComponents.ProgressBar {
+            visible: !!root.snap && root.current.state !== "offline"
+            Layout.fillWidth: true
+            from: 0
+            to: Math.max(1, root.snap && root.snap.adhkar ? root.snap.adhkar.morning.total : 1)
+            value: root.snap && root.snap.adhkar ? root.snap.adhkar.morning.done : 0
         }
         PlasmaComponents.Label {
             visible: !!root.snap && root.current.state !== "offline"
             text: "Evening adhkar  " + Logic.progressText(root.snap && root.snap.adhkar && root.snap.adhkar.evening)
         }
+        PlasmaComponents.ProgressBar {
+            visible: !!root.snap && root.current.state !== "offline"
+            Layout.fillWidth: true
+            from: 0
+            to: Math.max(1, root.snap && root.snap.adhkar ? root.snap.adhkar.evening.total : 1)
+            value: root.snap && root.snap.adhkar ? root.snap.adhkar.evening.done : 0
+        }
+
         PlasmaComponents.Button {
             text: "Open Sahib"
             icon.name: "window-new"
             onClicked: root.openSahib()
+            Layout.alignment: Qt.AlignRight
         }
     }
 }

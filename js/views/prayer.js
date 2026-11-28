@@ -698,7 +698,7 @@ function renderPrayerError(errOrMsg){
 
   const title = noLocation ? 'Choose your location' : (noCsv ? 'CSV schedule needed' : 'Could not load prayer times');
   const text = noLocation
-    ? 'Pick your city manually, or use GPS for the most accurate times.'
+    ? 'Pick your city manually, or use your location.'
     : noCsv
       ? message
       : esc(message);
@@ -706,7 +706,7 @@ function renderPrayerError(errOrMsg){
   const iconName = noLocation ? 'map-pin' : (noCsv ? 'upload' : 'alert');
   const actions = noLocation
     ? `<button class="btn-save" onclick="openLocationPicker()">${icon('map-pin', 14)} Pick a city</button>
-       <button class="btn-cancel" onclick="useGPSLocation()">${icon('compass', 14)} Use GPS</button>`
+       <button class="btn-cancel" onclick="useGPSLocation()">${icon('compass', 14)} Use my location</button>`
     : noCsv
       ? `<button class="btn-save" onclick="openSettings('prayer')">${icon('upload', 14)} Import a schedule</button>
          <button class="btn-cancel" onclick="onSettingProviderChange('aladhan')">${icon('layers', 14)} Use AlAdhan</button>`

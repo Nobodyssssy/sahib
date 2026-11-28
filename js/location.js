@@ -105,7 +105,7 @@ function ensureLocationModal(){
         </button>
 
         <button class="btn-cancel" style="width:100%;direction:ltr;justify-content:center" onclick="useGPSLocation()" data-icon="compass">
-          <span class="btn-icon"></span><span>Use my GPS instead</span>
+          <span class="btn-icon"></span><span>Use my location instead</span>
         </button>
       </div>
     </div>`;
@@ -278,11 +278,11 @@ async function applyManualCoords(){
 
 async function useGPSLocation(){
   closeLocationPicker();
-  toast('Requesting GPS...', 'compass');
+  toast("Finding your location...", "compass");
   try{
     const loc = await requestGPSLocation();
     await store.setMeta('location', loc);
-    toast('GPS location saved', 'map-pin');
+    toast('Location saved', 'map-pin');
 
     refreshPrayerConsumers();
   }catch(err){

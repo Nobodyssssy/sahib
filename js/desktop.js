@@ -75,7 +75,25 @@ window.SahibDesktop=(()=>{
   const perPrayer=Object.fromEntries(Object.keys(nameAR).map(name=>[name,{mode:'adhan',alert:true,sound:true}]));
   await savePrayerPrefs({alerts:{enabled:true,atTime:true,perPrayer}});await sync();if(_settingsTab==='alerts')await renderSettingsBody();
  }
+ async function linuxSettings(){
+  await refresh();const p=state.prefs;
+  const check=(key,en,arabic,value=p[key])=>'<label class="desktop-option"><span>'+text(en,arabic)+'</span><input type="checkbox" data-desktop-pref="'+key+'" '+(value?'checked':'')+'></label>';
+  const section=(title,content)=>'<section class="settings-card"><h3>'+title+'</h3>'+content+'</section>';
+  const note=value=>'<p class="settings-note">'+value+'</p>';
+  const startup=check('closeToTray','Keep reminders running when I close the window','استمرار التنبيهات عند إغلاق النافذة')+
+   check('autostart','Start at login','التشغيل عند تسجيل الدخول',state.autostart)+check('startMinimized','Start in the system tray','البدء في علبة النظام')+
+   note(text('Quitting Sahib stops reminders. It does not wake a sleeping PC.','إنهاء صاحب يوقف التنبيهات، ولا يوقظ التطبيق الحاسوب النائم.'));
+  const panel=note(text('Add "Sahib Next Prayer" to a KDE Plasma panel or desktop: right-click it, choose Add Widgets, search for Sahib. It shows the next prayer with a countdown, the time elapsed after a prayer begins, the day\'s prayer times and your adhkar progress. Click it to open the list; middle-click opens Sahib.','أضف «صاحب · الصلاة القادمة» إلى لوحة KDE Plasma أو سطح المكتب: انقر بزر الفأرة الأيمن، ثم إضافة أدوات، ثم ابحث عن صاحب. يعرض الصلاة القادمة مع العد التنازلي والوقت المنقضي بعد دخولها ومواقيت اليوم وتقدمك في الأذكار. انقر عليه لفتح القائمة، والنقر بالزر الأوسط يفتح صاحب.'));
+  const reminders=note(text('Schedule stored until ','المواقيت محفوظة حتى ')+new Date(state.schedule.validUntil||Date.now()).toLocaleDateString(ar()?'ar':'en-GB'))+
+   '<button class="io-btn" id="desktop-refresh">'+text('Refresh reminders','تحديث التنبيهات')+'</button><button class="io-btn" id="desktop-test">'+text('Send a test notification','إرسال إشعار تجريبي')+'</button><button class="io-btn" id="desktop-stop">'+text('Stop audio','إيقاف الصوت')+'</button><p id="desktop-error" role="status">'+esc(lastError)+'</p>';
+  const body=document.getElementById('settings-body');body.innerHTML=section(text('Startup & background','التشغيل والخلفية'),startup)+section(text('Panel widget','أداة اللوحة'),panel)+section(text('Reminders','التنبيهات'),reminders);
+  body.querySelectorAll('[data-desktop-pref]').forEach(input=>input.onchange=()=>preferences(input.dataset.desktopPref,input.checked));
+  document.getElementById('desktop-refresh').onclick=async()=>{await sync();linuxSettings();};
+  document.getElementById('desktop-test').onclick=()=>invoke('desktop_test_notification').catch(error);
+  document.getElementById('desktop-stop').onclick=()=>invoke('desktop_stop_audio');body.removeAttribute('aria-busy');
+ }
  async function settings(){
+  if(isLinuxDesktopUA())return linuxSettings();
   await refresh();const p=state.prefs;
   const check=(key,en,arabic,value=p[key])=>'<label class="desktop-option"><span>'+text(en,arabic)+'</span><input type="checkbox" data-desktop-pref="'+key+'" '+(value?'checked':'')+'></label>';
   const select=(key,en,arabic,options)=>'<label class="desktop-option"><span>'+text(en,arabic)+'</span><select data-desktop-pref="'+key+'">'+options.map(([v,title])=>'<option value="'+esc(v)+'" '+(p[key]===v?'selected':'')+'>'+esc(title)+'</option>').join('')+'</select></label>';
@@ -187,7 +205,6 @@ window.SahibDesktop=(()=>{
    for(const event of ['sahib:prayerprefs','sahib:prayerchange','sahib:prayercsv','sahib:practicechange','sahib:themechange','sahib:languagechange'])window.addEventListener(event,()=>{button.textContent=text(osEn(),osAr());if(event==='sahib:languagechange'&&_settingsTab==='desktop')settings();if(['sahib:prayerprefs','sahib:practicechange'].includes(event))invalidateAlerts();else queueSync();});
    document.addEventListener('click',event=>{const link=event.target.closest('a[href]');if(link&&/^https?:/.test(link.href)&&new URL(link.href).origin!==location.origin){event.preventDefault();invoke('desktop_open_url',{url:link.href}).catch(error);}});
    setInterval(()=>{if(document.visibilityState==='visible'&&(_settingsTab==='desktop'||audioPlaying))refresh().catch(error)},30000);setInterval(queueSync,6*3600000);queueSync();
-   if(isLinuxDesktopUA())document.documentElement.classList.add('no-auto-location');
    if(isLinuxDesktopUA()){/* Plasma panel widget reads this through widget-state.json */
     let lastProgress='';const pair=key=>{const items=(typeof data!=='undefined'?data:[]).filter(i=>Array.isArray(i.categories)&&i.categories.includes(key));return [items.filter(i=>(counters[`c_${i.id}`]||0)>=i.repeat).length,items.length];};
     const pushProgress=()=>{try{const morning=pair('sabah'),evening=pair('masaa'),sig=JSON.stringify([morning,evening]);if(sig===lastProgress)return;lastProgress=sig;invoke('desktop_adhkar_progress',{morning,evening}).catch(()=>{lastProgress='';});}catch{}};

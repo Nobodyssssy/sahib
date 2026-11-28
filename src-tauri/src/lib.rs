@@ -791,7 +791,14 @@ fn make_menu(app: &tauri::AppHandle, ar: bool) -> tauri::Result<Menu<tauri::Wry>
         true,
         None::<&str>,
     )?;
-    Menu::with_items(app, &[&show, &widget, &focus, &unlock, &stop, &quit])
+    // The floating/taskbar widget exists on Windows only; Linux uses the Plasma panel widget.
+    #[cfg(windows)]
+    return Menu::with_items(app, &[&show, &widget, &focus, &unlock, &stop, &quit]);
+    #[cfg(not(windows))]
+    {
+        let _ = (&widget, &focus, &unlock);
+        Menu::with_items(app, &[&show, &stop, &quit])
+    }
 }
 fn play(app: &tauri::AppHandle, id: &str, volume: f32) -> Result<(), String> {
     if !volume.is_finite() || !(0.0..=1.0).contains(&volume) {

@@ -151,11 +151,35 @@ async function getLocation(forceRefresh = false){
 }
 
 /* ── Explicit GPS request — ONLY called from a user gesture ── */
+async function requestIpLocation(fetchImpl){
+  const get = fetchImpl || ((u) => fetch(u, { cache: 'no-store' }));
+  const sources = [
+    ['https://ipwho.is/', d => d && d.success !== false ? { lat: d.latitude, lng: d.longitude, city: d.city, country: d.country } : null],
+    ['https://ipapi.co/json/', d => d && !d.error ? { lat: d.latitude, lng: d.longitude, city: d.city, country: d.country_name } : null],
+  ];
+  let failure = null;
+  for(const [url, pick] of sources){
+    try{
+      const res = await get(url);
+      if(!res.ok) throw new Error('HTTP ' + res.status);
+      const hit = pick(await res.json());
+      if(hit && Number.isFinite(Number(hit.lat)) && Number.isFinite(Number(hit.lng))){
+        const place = [hit.city, hit.country].filter(Boolean).join(', ');
+        const loc = { lat: Number(hit.lat), lng: Number(hit.lng), ts: Date.now(), manual: false, label: (place || 'Your area') + ' (approximate, from IP)' };
+        await store.setMeta('location', loc);
+        return loc;
+      }
+    }catch(err){ failure = err; }
+  }
+  throw new Error('Could not look up your approximate location' + (failure ? ' (' + failure.message + ')' : '') + '. Search for your city instead.');
+}
+
 async function requestGPSLocation(){
-  /* WebKitGTK needs GeoClue plus a permission prompt the shell does not provide, and GeoClue sends the
-     network position to an online service. The Linux app therefore has no automatic location. */
+  /* WebKitGTK geolocation needs GeoClue plus a permission prompt the desktop shell does not provide.
+     The Linux app therefore looks up an approximate position from the public IP address, only when the
+     user presses the button, and says so in the saved label. */
   if(window.SahibDesktop && window.SahibDesktop.available && isLinuxDesktopUA()){
-    throw new Error('Automatic location is not available in the Linux app. Search for your city instead.');
+    return requestIpLocation();
   }
   if(!navigator.geolocation){
     throw new Error('Geolocation not supported by this browser');
