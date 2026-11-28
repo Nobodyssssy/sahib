@@ -160,3 +160,6 @@ desktop.ini
 
 # Explicit reviewed public catalog manifests
 !/catalog/*.json
+
+# Plasma widget manifest (Plasma cannot load the widget without it)
+!packaging/plasma/org.sahib.nextprayer/metadata.json
