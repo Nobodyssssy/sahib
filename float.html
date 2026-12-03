@@ -23,7 +23,13 @@
   header button, footer button { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:3px 10px; font:inherit; font-size:12px; }
   header button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
   button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  select { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:3px 6px; font:12px var(--font-ui, Tajawal), sans-serif; min-width:0; }
+  select { background-color:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:3px 6px; font:12px var(--font-ui, Tajawal), sans-serif; min-width:0; }
+  /* WebKitGTK paints a native light list box unless the control's own look is switched off. */
+  select { -webkit-appearance:none; appearance:none; padding-inline:10px 24px; cursor:pointer;
+    background-image:linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+    background-position:right 13px center, right 8px center; background-size:5px 5px; background-repeat:no-repeat; }
+  select[dir="rtl"] { background-position:left 8px center, left 13px center; }
+  option { background:var(--surface); color:var(--text); }
   #choose { display:flex; gap:6px; }
   #dhikr-pick { flex:1; font:15px Amiri, serif; }
   #colors { display:flex; justify-content:center; gap:6px; flex-wrap:wrap; }

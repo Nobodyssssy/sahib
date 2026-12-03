@@ -348,3 +348,8 @@ QA notes: build a QA binary with `TAURI_CONFIG='{"identifier":"com.sahib.compani
 
 - Arabic in the floats now uses the bundled Amiri (the system fallback misplaced marks). Floating tasbih gained reset, dhikr choice, target (33/99/100) and colour.
 - Verified in a browser with a mocked bridge only; not yet seen in the installed app (WebKitGTK). Blink motion: owner will check near a prayer.
+
+## 2026-12-03: floating tasbih in dark theme, pop-out button
+
+- Dropdowns drop the native WebKitGTK look so they follow the theme. The pop-out button is now a labelled "Float" button with the CFPB "Pop Up" icon (public domain per svgrepo.com/svg/438770); on the tasbih view it sits above the counter (it was in a hidden bar).
+- Verified in a browser with a mocked bridge only; WebKitGTK dropdowns not yet seen.

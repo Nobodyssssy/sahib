@@ -18,7 +18,8 @@
   }
 
   async function snapshot(kind){
-    const base = { kind, language: window.SAHIB_I18N?.language || 'en', theme: theme(), finished: false, position: '' };
+    const dark = document.documentElement.dataset.mode === 'dark';
+    const base = { kind, dark, language: window.SAHIB_I18N?.language || 'en', theme: theme(), finished: false, position: '' };
     if (kind === 'tasbih') {
       await _loadTasbihState();
       const styles = getComputedStyle(document.documentElement);
@@ -88,18 +89,30 @@
     for (const kind of Object.keys(seen)) if (Date.now() - seen[kind] < 6000) publish(kind, false).catch(() => {});
   }, 500);
 
+  /* "Pop Up" icon from the CFPB design system, public domain: https://www.svgrepo.com/svg/438770/pop-up */
+  const POP_ICON = '<svg width="16" height="16" viewBox="-2 0 19 19" fill="currentColor" aria-hidden="true"><path d="M14.267 3.793v7.996a.477.477 0 0 1-.475.475h-2.356v2.472a.476.476 0 0 1-.475.475H1.208a.476.476 0 0 1-.475-.475V6.74a.476.476 0 0 1 .475-.475h2.356V3.793a.476.476 0 0 1 .475-.475h9.753a.476.476 0 0 1 .475.475zm-3.94 8.471H4.04a.477.477 0 0 1-.475-.475V8.626H1.84v5.476h8.487zm2.832-6.585H4.672v5.476h8.487z"/></svg>';
+
   /* "Pop out" buttons on the tasbih view and the session header. */
   function popOut(kind, parent){
     if (!parent) return;
+    const text = window.SAHIB_I18N?.language === 'ar' ? 'نافذة عائمة' : 'Float';
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'float-pop-btn';
-    button.textContent = '⧉';
-    button.title = button.ariaLabel = 'Open in a floating window';
-    button.style.cssText = 'background:none;border:0;color:var(--accent);font-size:20px;cursor:pointer;padding:4px 10px';
+    button.title = button.ariaLabel = text;
+    button.innerHTML = POP_ICON + '<span></span>';
+    button.lastChild.textContent = text;
+    button.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin:4px 6px;padding:6px 12px;border:1px solid var(--color-accent);border-radius:8px;background:var(--color-surface-raised);color:var(--color-text-primary);font:13px var(--font-ui);cursor:pointer';
     button.onclick = () => tauri.core.invoke('desktop_open_float', { kind }).catch(err => toast(String(err), 'alert'));
     parent.appendChild(button);
   }
-  popOut('tasbih', document.getElementById('tasbih-view-title')?.parentElement);
+  /* The tasbih view's own title bar is hidden on desktop, so the button gets its own row above the counter. */
+  const body = document.getElementById('tasbih-body');
+  if (body) {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;justify-content:center';
+    body.before(row);
+    popOut('tasbih', row);
+  }
   popOut('adhkar', document.querySelector('#session-overlay .session-header-center'));
 })();

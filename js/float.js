@@ -36,6 +36,7 @@
     state = s;
     const ar = s.language === 'ar', t = (en, arabic) => ar ? arabic : en;
     for (const [key, value] of Object.entries(s.theme || {})) if (value) document.documentElement.style.setProperty(key, value);
+    document.documentElement.style.colorScheme = s.dark ? 'dark' : 'light';
     document.title = 'Sahib · ' + (kind === 'tasbih' ? 'Tasbih' : 'Adhkar');
     el('dhikr').textContent = s.finished ? 'جزاك الله خيراً' : s.text;
     el('count').textContent = s.finished ? '✓' : s.count;
