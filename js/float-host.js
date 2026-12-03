@@ -1,0 +1,89 @@
+'use strict';
+/* Main-window side of the floating tasbih / adhkar windows (Linux desktop only, injected by
+   tools/prepare-desktop.mjs). Float windows send actions here; counting goes through the same
+   handlers as the app, so the daily reset and storage rules apply unchanged. */
+(() => {
+  if (!window.__TAURI__ || !isLinuxDesktopUA()) return;
+  const tauri = window.__TAURI__;
+  const seen = {}, last = {};
+  let queue = Promise.resolve();
+
+  const sessionOpen = () => !!document.getElementById('session-overlay')?.classList.contains('open');
+
+  function theme(){
+    const styles = getComputedStyle(document.documentElement), out = {};
+    for (const [mine, app] of Object.entries({ '--surface': '--color-surface-raised', '--surface-2': '--color-surface', '--text': '--color-text-primary', '--text-muted': '--color-text-secondary', '--border': '--color-border', '--accent': '--color-accent', '--font-ui': '--font-ui', '--font-display': '--font-display' }))
+      out[mine] = styles.getPropertyValue(app).trim();
+    return out;
+  }
+
+  async function snapshot(kind){
+    const base = { kind, language: window.SAHIB_I18N?.language || 'en', theme: theme(), finished: false, position: '' };
+    if (kind === 'tasbih') {
+      await _loadTasbihState();
+      return { ...base, text: _getDhikrText(), count: tasbihState.count, target: _getTargetCount() };
+    }
+    await store.checkDailyReset();
+    if (!sessionOpen()) return { ...base, text: base.language === 'ar' ? 'اضغط للبدء' : 'Press the circle to start', count: 0, target: 1 };
+    if (sessIdx >= sessItems.length) return { ...base, text: '', count: 0, target: 1, finished: true };
+    const d = sessItems[sessIdx];
+    return { ...base, text: d.arabic, count: counters[ctrKey(d)] || 0, target: d.repeat || 1, position: `${sessIdx + 1} / ${sessItems.length}` };
+  }
+
+  async function publish(kind, force){
+    const state = await snapshot(kind), signature = JSON.stringify(state);
+    if (!force && last[kind] === signature) return;
+    last[kind] = signature;
+    await tauri.event.emit('sahib:float-state', state);
+  }
+
+  async function startSessionForNow(){
+    const hour = new Date().getHours();
+    openCat(hour >= 3 && hour < 14 ? 'sabah' : 'masaa');
+    await startSession();
+  }
+
+  async function act(kind, action){
+    await store.whenReady();
+    if (kind === 'tasbih') {
+      await _loadTasbihState();
+      if (action === 'plus') await tasbihPlus();
+      if (action === 'minus') await tasbihMinus();
+    } else if (!sessionOpen()) {
+      if (action === 'open' || action === 'plus') await startSessionForNow();
+    } else if (sessIdx < sessItems.length) {
+      const d = sessItems[sessIdx];
+      if (action === 'plus') await sessionTap(d.id, d.repeat);
+      if (action === 'minus') await sessionUndo();
+      if (action === 'next') sessionNext();
+      if (action === 'prev') sessionPrev();
+    }
+    await publish(kind, action === 'open' || action === 'hello');
+  }
+
+  tauri.event.listen('sahib:float-action', ({ payload }) => {
+    const { kind, action } = payload || {};
+    if (kind !== 'tasbih' && kind !== 'adhkar') return;
+    seen[kind] = Date.now();
+    queue = queue.then(() => act(kind, action)).catch(err => console.warn('[float]', err));
+  });
+  /* Changes made in the main window reach an open float too. */
+  setInterval(() => {
+    for (const kind of Object.keys(seen)) if (Date.now() - seen[kind] < 6000) publish(kind, false).catch(() => {});
+  }, 500);
+
+  /* "Pop out" buttons on the tasbih view and the session header. */
+  function popOut(kind, parent){
+    if (!parent) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'float-pop-btn';
+    button.textContent = '⧉';
+    button.title = button.ariaLabel = 'Open in a floating window';
+    button.style.cssText = 'background:none;border:0;color:var(--accent);font-size:20px;cursor:pointer;padding:4px 10px';
+    button.onclick = () => tauri.core.invoke('desktop_open_float', { kind }).catch(err => toast(String(err), 'alert'));
+    parent.appendChild(button);
+  }
+  popOut('tasbih', document.getElementById('tasbih-view-title')?.parentElement);
+  popOut('adhkar', document.querySelector('#session-overlay .session-header-center'));
+})();

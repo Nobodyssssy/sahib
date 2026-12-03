@@ -82,43 +82,61 @@ pub fn present(app: &tauri::AppHandle) {
         let output = std::env::var("SAHIB_PANEL_OUTPUT").ok();
         #[cfg(not(any(debug_assertions, feature = "desktop-qa")))]
         let output: Option<String> = None;
-        let dir = std::env::var_os("XDG_RUNTIME_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir);
-        let path = dir.join(format!("sahib-panel-{}.js", std::process::id()));
-        if std::fs::write(&path, script(std::process::id(), &title, output.as_deref())).is_err() {
-            return;
+        run(&script(std::process::id(), &title, output.as_deref()));
+    });
+}
+
+/// Loads `source` into KWin, runs it, and unloads it two seconds later. Blocks.
+fn run(source: &str) {
+    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = ONE_AT_A_TIME.lock();
+    let dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let path = dir.join(format!("sahib-panel-{}.js", std::process::id()));
+    if std::fs::write(&path, source).is_err() {
+        return;
+    }
+    unload();
+    let path_arg = path.to_string_lossy().into_owned();
+    let id = gdbus(&[
+        "--object-path",
+        "/Scripting",
+        "--method",
+        "org.kde.kwin.Scripting.loadScript",
+        &path_arg,
+        SCRIPT_NAME,
+    ])
+    .and_then(|s| {
+        s.trim_matches(|c: char| !c.is_ascii_digit() && c != '-')
+            .parse::<i32>()
+            .ok()
+    });
+    match id {
+        Some(id) if id >= 0 => {
+            let _ = gdbus(&[
+                "--object-path",
+                &format!("/Scripting/Script{id}"),
+                "--method",
+                "org.kde.kwin.Script.run",
+            ]);
         }
-        unload();
-        let path_arg = path.to_string_lossy().into_owned();
-        let id = gdbus(&[
-            "--object-path",
-            "/Scripting",
-            "--method",
-            "org.kde.kwin.Scripting.loadScript",
-            &path_arg,
-            SCRIPT_NAME,
-        ])
-        .and_then(|s| {
-            s.trim_matches(|c: char| !c.is_ascii_digit() && c != '-')
-                .parse::<i32>()
-                .ok()
-        });
-        match id {
-            Some(id) if id >= 0 => {
-                let _ = gdbus(&[
-                    "--object-path",
-                    &format!("/Scripting/Script{id}"),
-                    "--method",
-                    "org.kde.kwin.Script.run",
-                ]);
-            }
-            _ => eprintln!("[panel] KWin script not loaded"),
-        }
-        // Long enough for the window to map and fit its content; then the user may move it freely.
-        thread::sleep(Duration::from_secs(2));
-        unload();
-        let _ = std::fs::remove_file(&path);
+        _ => eprintln!("[panel] KWin script not loaded"),
+    }
+    // Long enough for the window to map and fit its content; then the user may move it freely.
+    thread::sleep(Duration::from_secs(2));
+    unload();
+    let _ = std::fs::remove_file(&path);
+}
+
+/// Wayland gives a client no "always on top"; KWin can set it for this process's window with that title.
+pub fn keep_above(title: String, pinned: bool) {
+    let pid = std::process::id();
+    let title = serde_json::to_string(&title).unwrap_or_default();
+    thread::spawn(move || {
+        run(&format!(
+            "workspace.windowList().filter(w => w.pid === {pid} && w.caption.startsWith({title})).forEach(w => w.keepAbove = {pinned});\n"
+        ));
     });
 }
 

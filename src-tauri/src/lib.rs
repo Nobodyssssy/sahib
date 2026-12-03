@@ -721,6 +721,15 @@ fn handle_menu(app: &tauri::AppHandle, id: &str) {
         "show" => show_main(app),
         #[cfg(not(windows))]
         "panel" => linux::panel::toggle(app),
+        #[cfg(not(windows))]
+        "float-tasbih" | "float-adhkar" => {
+            let (handle, kind) = (app.clone(), id.trim_start_matches("float-").to_string());
+            std::thread::spawn(move || {
+                if let Err(e) = linux::float::open(&handle, &kind) {
+                    eprintln!("[float] {e}");
+                }
+            });
+        }
         "focus-widget" => {
             #[cfg(feature = "native-widget-experiment")]
             if native_widget::active(app) {
@@ -809,7 +818,9 @@ fn make_menu(app: &tauri::AppHandle, ar: bool) -> tauri::Result<Menu<tauri::Wry>
     {
         let _ = (&widget, &focus, &unlock);
         let panel = MenuItem::with_id(app, "panel", text("Prayer panel", "لوحة الصلاة"), true, None::<&str>)?;
-        Menu::with_items(app, &[&show, &panel, &stop, &quit])
+        let tasbih = MenuItem::with_id(app, "float-tasbih", text("Floating tasbih", "تسبيح عائم"), true, None::<&str>)?;
+        let adhkar = MenuItem::with_id(app, "float-adhkar", text("Floating adhkar", "أذكار عائمة"), true, None::<&str>)?;
+        Menu::with_items(app, &[&show, &panel, &tasbih, &adhkar, &stop, &quit])
     }
 }
 fn play(app: &tauri::AppHandle, id: &str, volume: f32) -> Result<(), String> {
@@ -900,6 +911,28 @@ fn desktop_sync_schedule(
     #[cfg(feature = "native-widget-experiment")]
     experiment::remember_environment(&app);
     emit_state(&app);
+    Ok(())
+}
+#[tauri::command]
+async fn desktop_open_float(window: tauri::WebviewWindow, app: tauri::AppHandle, kind: String) -> Result<(), String> {
+    require_main(&window)?;
+    #[cfg(not(windows))]
+    return linux::float::open(&app, &kind);
+    #[cfg(windows)]
+    {
+        let _ = (app, kind);
+        Err("Floating windows are not available on Windows".into())
+    }
+}
+#[tauri::command]
+fn desktop_float_pin(window: tauri::WebviewWindow, pinned: bool) -> Result<(), String> {
+    if !window.label().starts_with("float-") {
+        return Err("Only a floating window can be pinned".into());
+    }
+    #[cfg(target_os = "linux")]
+    linux::kwin::keep_above(window.title().map_err(|e| e.to_string())?, pinned);
+    #[cfg(not(target_os = "linux"))]
+    let _ = pinned;
     Ok(())
 }
 #[tauri::command]
@@ -1637,6 +1670,8 @@ pub fn run() {
             desktop_timer_audio,
             desktop_sync_schedule,
             desktop_adhkar_progress,
+            desktop_open_float,
+            desktop_float_pin,
             desktop_set_preferences,
             desktop_show_main,
             desktop_hide_widget,
@@ -1810,6 +1845,8 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if widget_watch::quiescing() { return; }
+            // Floating windows just close: no close-to-tray, and never an app exit.
+            if window.label().starts_with("float-") { return; }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
                 let state = app.state::<DesktopState>();

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sahib</title>
+<style>
+  :root { --surface:#1e2530; --surface-2:#161c25; --text:#f0ece2; --text-muted:#a9a396; --border:#38414f; --accent:#c9a84c; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; }
+  body { background:var(--surface-2); color:var(--text); font:14px var(--font-ui, system-ui), sans-serif; display:flex; flex-direction:column; gap:8px; padding:10px; overflow:hidden; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:8px; color:var(--text-muted); font-size:12px; }
+  #dhikr { flex:1; min-height:0; overflow:auto; text-align:center; font:22px/1.9 var(--font-display, serif); }
+  #count { align-self:center; min-width:104px; height:104px; border-radius:52px; border:3px solid var(--accent); background:var(--surface); color:var(--text); font:600 30px var(--font-ui, system-ui); font-variant-numeric:tabular-nums; cursor:pointer; flex:none; }
+  #count.done { background:var(--accent); color:var(--surface-2); }
+  footer { display:flex; justify-content:center; gap:6px; flex-wrap:wrap; }
+  button { cursor:pointer; }
+  header button, footer button { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:3px 10px; font:inherit; font-size:12px; }
+  header button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header><span id="progress"></span><button id="pin" type="button" aria-pressed="false">Keep on top</button></header>
+<div id="dhikr" dir="rtl" lang="ar">…</div>
+<button id="count" type="button" aria-label="Count one">0</button>
+<footer>
+  <button id="prev" type="button">Previous</button>
+  <button id="minus" type="button">−1</button>
+  <button id="next" type="button">Next</button>
+</footer>
+<script src="js/float.js"></script>
+</body>
+</html>

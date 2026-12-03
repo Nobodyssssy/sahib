@@ -337,3 +337,9 @@ QA notes: build a QA binary with `TAURI_CONFIG='{"identifier":"com.sahib.compani
 - Single-line layout now reads "Isha in 01:27" / "Isha since 00:10" (it dropped the label word before). The label setting's default is "After", so default single-line widgets now show "after".
 - New highlight style "outline" (whole widget), new blink pattern "heartbeat"; no blink when Plasma animations are set to instant.
 - Verified: unit tests 61/61, offscreen render of `tools/qa/plasmoid-preview.qml`. Blink motion and the installed widget not seen.
+
+## 2026-12-03: floating tasbih and adhkar windows (Linux)
+
+- Opened from the tray menu or the ⧉ button on the tasbih view / session header. The main window owns all counts; floats are views. Keys: Space/Enter +1, Backspace −1, Esc closes. "Keep on top" asks KWin. Size is remembered.
+- Verified: cargo tests 41/41, browser run with a mocked Tauri bridge. Not verified in the real app: window creation, tray entries, counting while the main window is hidden, keep-on-top, size restore.
+- The tasbih counter itself is still a running count with no daily reset (unchanged).

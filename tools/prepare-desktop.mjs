@@ -8,7 +8,7 @@ process.chdir(root);
 fs.rmSync(out,{recursive:true,force:true});
 fs.mkdirSync(out,{recursive:true});
 // Copy a deliberate runtime allowlist. Never package .git, private imports, reports or tests.
-for(const name of ['index.html','desktop-widget.html','css','js','assets','icons']){
+for(const name of ['index.html','desktop-widget.html','float.html','css','js','assets','icons']){
  if(!fs.existsSync(name))throw Error('Missing runtime input '+name);
  fs.cpSync(name,path.join(out,name),{recursive:true,filter:src=>!src.endsWith('daily-rhythm.webp')});
 }
@@ -21,7 +21,7 @@ fs.writeFileSync(widgetEntry,widgetHTML.replace('</head>','<link rel="stylesheet
 const entry=path.join(out,'index.html');
 let html=fs.readFileSync(entry,'utf8');
 html=html.replace('</head>','<link rel="stylesheet" href="css/desktop.css"></head>')
- .replace(/(<script src="js\/app\.js[^\"]*"><\/script>)/,'<script src="js/desktop.js"></script>$1')
+ .replace(/(<script src="js\/app\.js[^\"]*"><\/script>)/,'<script src="js/float-host.js"></script><script src="js/desktop.js"></script>$1')
  ;
 {
  const brand=path.join(root,'branding','sahib-0.2.4');

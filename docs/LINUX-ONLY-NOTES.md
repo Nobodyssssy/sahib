@@ -43,3 +43,4 @@ Branch `codex/linux-tauri`. Everything below was built for Linux first. Items ma
 - Optional: a Windows equivalent of the Plasma widget (the Windows taskbar widget already exists; it does not read `widget-state.json`).
 
 - Shared (2026-12-03): morning and evening adhkar count separately (`store.counterId` in `js/store.js`); applies to Windows too.
+- Floating tasbih/adhkar windows: Linux only (`float.html`, `js/float.js`, `js/float-host.js`, `src-tauri/src/linux/float.rs`). Shared files touched: `tools/prepare-desktop.mjs` (copies and injects them; the host script does nothing on Windows) and two commands in `lib.rs`.

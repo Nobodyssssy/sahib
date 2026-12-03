@@ -1,0 +1,1 @@
+{"identifier":"float-window","description":"Linux floating tasbih/adhkar windows: events, resize, close.","windows":["float-*"],"permissions":["core:event:default","core:window:allow-set-size","core:window:allow-close"]}
