@@ -343,3 +343,8 @@ QA notes: build a QA binary with `TAURI_CONFIG='{"identifier":"com.sahib.compani
 - Opened from the tray menu or the ⧉ button on the tasbih view / session header. The main window owns all counts; floats are views. Keys: Space/Enter +1, Backspace −1, Esc closes. "Keep on top" asks KWin. Size is remembered.
 - Verified: cargo tests 41/41, browser run with a mocked Tauri bridge. Not verified in the real app: window creation, tray entries, counting while the main window is hidden, keep-on-top, size restore.
 - The tasbih counter itself is still a running count with no daily reset (unchanged).
+
+## 2026-12-03: floating windows, first real-app feedback
+
+- Arabic in the floats now uses the bundled Amiri (the system fallback misplaced marks). Floating tasbih gained reset, dhikr choice, target (33/99/100) and colour.
+- Verified in a browser with a mocked bridge only; not yet seen in the installed app (WebKitGTK). Blink motion: owner will check near a prayer.

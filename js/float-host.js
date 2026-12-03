@@ -21,7 +21,11 @@
     const base = { kind, language: window.SAHIB_I18N?.language || 'en', theme: theme(), finished: false, position: '' };
     if (kind === 'tasbih') {
       await _loadTasbihState();
-      return { ...base, text: _getDhikrText(), count: tasbihState.count, target: _getTargetCount() };
+      const styles = getComputedStyle(document.documentElement);
+      const colors = tasbihColors().map(c => ({ key: c.key, label: c.label, css: styles.getPropertyValue(c.css ? c.css.slice(4, -1) : '--color-accent').trim() }));
+      return { ...base, text: _getDhikrText(), count: tasbihState.count, target: _getTargetCount(),
+        presets: TASBIH_PRESETS.map(p => p.label), preset: tasbihState.selectedDhikrId === null ? tasbihState.presetIndex : null,
+        colors, color: tasbihState.color };
     }
     await store.checkDailyReset();
     if (!sessionOpen()) return { ...base, text: base.language === 'ar' ? 'اضغط للبدء' : 'Press the circle to start', count: 0, target: 1 };
@@ -43,12 +47,24 @@
     await startSession();
   }
 
-  async function act(kind, action){
+  /* Same effect as the chips in the app's tasbih settings: a new dhikr or target restarts the count. */
+  async function setTasbih(action, value){
+    if (action === 'dhikr' && TASBIH_PRESETS[value]) Object.assign(tasbihState, { presetIndex: value, selectedDhikrId: null, customTarget: null, target: TASBIH_PRESETS[value].repeat || 100, count: 0 });
+    else if (action === 'target' && value > 0 && value !== _getTargetCount()) Object.assign(tasbihState, { customTarget: null, target: value, count: 0 });
+    else if (action === 'color' && tasbihColors().some(c => c.key === value)) tasbihState.color = value;
+    else return;
+    await _saveTasbihState();
+    _applyColor(); _refreshDhikrDisplay(); _updateCounter(); _updateVisuals(); _hideCompletion();
+  }
+
+  async function act(kind, action, value){
     await store.whenReady();
     if (kind === 'tasbih') {
       await _loadTasbihState();
       if (action === 'plus') await tasbihPlus();
       if (action === 'minus') await tasbihMinus();
+      if (action === 'reset') await tasbihReset();
+      await setTasbih(action, value);
     } else if (!sessionOpen()) {
       if (action === 'open' || action === 'plus') await startSessionForNow();
     } else if (sessIdx < sessItems.length) {
@@ -62,10 +78,10 @@
   }
 
   tauri.event.listen('sahib:float-action', ({ payload }) => {
-    const { kind, action } = payload || {};
+    const { kind, action, value } = payload || {};
     if (kind !== 'tasbih' && kind !== 'adhkar') return;
     seen[kind] = Date.now();
-    queue = queue.then(() => act(kind, action)).catch(err => console.warn('[float]', err));
+    queue = queue.then(() => act(kind, action, value)).catch(err => console.warn('[float]', err));
   });
   /* Changes made in the main window reach an open float too. */
   setInterval(() => {

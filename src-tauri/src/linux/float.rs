@@ -21,7 +21,7 @@ pub fn open(app: &tauri::AppHandle, kind: &str) -> Result<(), String> {
     let title = if kind == "tasbih" { "Sahib · Tasbih" } else { "Sahib · Adhkar" };
     WebviewWindowBuilder::new(app, label, WebviewUrl::App("float.html".into()))
         .title(title)
-        .inner_size(300.0, 380.0)
+        .inner_size(320.0, 440.0)
         .min_inner_size(220.0, 260.0)
         .build()
         .map(|_| ())
