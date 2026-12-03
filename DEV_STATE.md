@@ -331,3 +331,9 @@ QA notes: build a QA binary with `TAURI_CONFIG='{"identifier":"com.sahib.compani
 - Fix: `store.counterId` gives the evening pass its own slot (`-id`); morning and all other places keep the old key, no data migration. Opening a shared dhikr outside the evening set (search, favorites) counts toward the morning slot.
 - Shared code: also changes Windows/web behaviour.
 - Verified: `node --test tests/unit/*.mjs` 60/60, `npm run verify` clean, browser run of the UI (full morning session leaves evening 0/21). Not yet built, installed or checked in the desktop app or widget.
+
+## 2026-12-03: Plasma widget label word, outline highlight, heartbeat blink
+
+- Single-line layout now reads "Isha in 01:27" / "Isha since 00:10" (it dropped the label word before). The label setting's default is "After", so default single-line widgets now show "after".
+- New highlight style "outline" (whole widget), new blink pattern "heartbeat"; no blink when Plasma animations are set to instant.
+- Verified: unit tests 61/61, offscreen render of `tools/qa/plasmoid-preview.qml`. Blink motion and the installed widget not seen.

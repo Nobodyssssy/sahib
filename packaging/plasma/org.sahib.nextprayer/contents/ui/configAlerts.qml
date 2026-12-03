@@ -9,6 +9,7 @@ KCM.SimpleKCM {
     property alias cfg_leadMinutes: leadSpin.value
     property alias cfg_blinkMinutes: blinkSpin.value
     property string cfg_blinkStrength
+    property string cfg_blinkPattern
     property string cfg_highlightStyle
     property string cfg_highlightEdge
     property alias cfg_highlightThickness: thickSpin.value
@@ -42,6 +43,7 @@ KCM.SimpleKCM {
             onPicked: v => cfg_highlightStyle = v
             model: [
                 { text: "Thin bar on the edge", value: "edge" },
+                { text: "Outline around the whole widget", value: "outline" },
                 { text: "Small dot", value: "dot" },
                 { text: "None", value: "none" }
             ]
@@ -59,8 +61,8 @@ KCM.SimpleKCM {
             ]
         }
         RowLayout {
-            Kirigami.FormData.label: "Bar thickness:"
-            visible: cfg_highlightStyle === "edge"
+            Kirigami.FormData.label: "Line thickness:"
+            visible: cfg_highlightStyle === "edge" || cfg_highlightStyle === "outline"
             QQC2.SpinBox {
                 id: thickSpin
                 from: 1
@@ -72,13 +74,23 @@ KCM.SimpleKCM {
         Item { Kirigami.FormData.isSection: true }
 
         RowLayout {
-            Kirigami.FormData.label: "Blink gently in the last:"
+            Kirigami.FormData.label: "Blink in the last:"
             QQC2.SpinBox {
                 id: blinkSpin
                 from: 0
                 to: 15
             }
             QQC2.Label { text: blinkSpin.value === 0 ? "min (off)" : "min" }
+        }
+        Choice {
+            Kirigami.FormData.label: "Blink pattern:"
+            enabled: blinkSpin.value > 0
+            cfgValue: cfg_blinkPattern
+            onPicked: v => cfg_blinkPattern = v
+            model: [
+                { text: "Fade", value: "fade" },
+                { text: "Heartbeat", value: "heartbeat" }
+            ]
         }
         Choice {
             Kirigami.FormData.label: "Blink strength:"

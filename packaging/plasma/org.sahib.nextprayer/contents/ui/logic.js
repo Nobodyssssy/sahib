@@ -213,15 +213,17 @@ function compactSide(m, shows, nowMs, period) {
     return Math.floor(nowMs / (Math.max(2, period || 5) * 1000)) % 2 === 0 ? "countdown" : "time"
 }
 
-// Single-line text for the line layout: "countdown" (Asr 1:23:45), "time" (Asr 15:30),
-// "both" (Asr 15:30 · 1:23:45) or "countdownOnly".
+// Single-line text for the line layout: "countdown" (Asr in 1:23:45), "time" (Asr 15:30),
+// "both" (Asr 15:30 · in 1:23:45) or "countdownOnly". The In/After/Since word comes from the label setting.
 function lineText(m, style) {
     if (m.state === "offline" || m.state === "none")
         return { name: m.name, text: m.value }
+    // "since 00:10" says it all, so the "+" goes when the word is there.
+    var timed = m.label ? m.label.toLowerCase() + " " + m.value.replace(/^\+/, "") : m.value
     if (m.state === "entered")
-        return { name: m.name, text: m.value }
+        return { name: m.name, text: timed }
     if (style === "time") return { name: m.name, text: m.clock }
-    if (style === "both") return { name: m.name, text: m.clock + " · " + m.value }
+    if (style === "both") return { name: m.name, text: m.clock + " · " + timed }
     if (style === "countdownOnly") return { name: "", text: m.value }
-    return { name: m.name, text: m.value }
+    return { name: m.name, text: timed }
 }

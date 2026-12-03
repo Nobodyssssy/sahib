@@ -119,6 +119,7 @@ PlasmoidItem {
             highlightEdge: root.barEdge
             highlightThickness: Plasmoid.configuration.highlightThickness
             blinkStrength: Plasmoid.configuration.blinkStrength
+            blinkPattern: Plasmoid.configuration.blinkPattern
             approachColor: root.approachColor
             enteredColor: root.enteredColor
         }

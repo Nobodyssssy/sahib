@@ -205,6 +205,15 @@ test('compact side: alternates when quiet, countdown near the prayer', () => {
   assert.equal(compactSide(near, 'time', T, 5), 'countdown');
   assert.equal(compactSide(quiet, 'alternate', 0, 5), 'countdown');
   assert.equal(compactSide(quiet, 'alternate', 5000, 5), 'time');
-  assert.deepEqual({ ...lineText(quiet, 'both') }, { name: 'Asr', text: '15:30 · 01:00:00' });
+  assert.deepEqual({ ...lineText(quiet, 'both') }, { name: 'Asr', text: '15:30 · after 01:00:00' });
   assert.deepEqual({ ...lineText(quiet, 'countdownOnly') }, { name: '', text: '01:00:00' });
+});
+
+test('single line puts the label word between the name and the timer', () => {
+  const next = { state: 'next', name: 'Isha', clock: '18:28', label: 'In', value: '01:27' };
+  assert.equal(ctx.lineText(next, 'countdown').text, 'in 01:27');
+  assert.equal(ctx.lineText(next, 'both').text, '18:28 · in 01:27');
+  assert.equal(ctx.lineText(next, 'countdownOnly').text, '01:27');
+  assert.equal(ctx.lineText({ ...next, state: 'entered', label: 'Since', value: '+00:10' }, 'countdown').text, 'since 00:10');
+  assert.equal(ctx.lineText({ ...next, label: '' }, 'countdown').text, '01:27');
 });

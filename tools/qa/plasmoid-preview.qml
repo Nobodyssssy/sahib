@@ -16,6 +16,7 @@ Window {
     color: "#1b1e23"
 
     readonly property double t0: 1800000000000
+    readonly property string highlight: Qt.application.arguments.find(a => a.startsWith("--hl="))?.slice(5) || "edge"
     readonly property int panel: Number(Qt.application.arguments.find(a => a.startsWith("--h="))?.slice(4) || 44)
     function snap(now, extra) {
         const s = { version: 1, updatedAt: now - 1000, leadMinutes: 10, showSeconds: true, language: "en",
@@ -76,6 +77,8 @@ Window {
                             layoutMode: parent.c[1]
                             compactSide: Logic.compactSide(parent.m, parent.c[2], 0, 5)
                             line: Logic.lineText(parent.m, "countdown")
+                            highlightStyle: win.highlight
+                            blinkPattern: "heartbeat"
                             rtl: parent.st[2].language === "ar"
                         }
                     }

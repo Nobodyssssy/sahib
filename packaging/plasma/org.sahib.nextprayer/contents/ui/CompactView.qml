@@ -19,13 +19,18 @@ Item {
     LayoutMirroring.childrenInherit: true
     property real fontScale: 1.0
     property bool boldName: true
-    property string highlightStyle: "edge"   // "edge" | "dot" | "none"
+    property string highlightStyle: "edge"   // "edge" | "outline" | "dot" | "none"
     property string highlightEdge: "bottom"  // "bottom" | "top" | "left"
     property int highlightThickness: 3
     property string blinkStrength: "subtle"  // "subtle" | "normal"
+    property string blinkPattern: "fade"     // "fade" | "heartbeat"
     property color approachColor: Kirigami.Theme.neutralTextColor
     property color enteredColor: Kirigami.Theme.positiveTextColor
 
+    property real pulse: 1.0                 // highlight opacity, driven by the blink animations
+    // Plasma's "instant" animation speed means reduced motion: steady highlight, no blink.
+    readonly property bool blinking: model.blink && active && highlightStyle !== "none" && Kirigami.Units.longDuration > 0
+    readonly property real dim: blinkStrength === "normal" ? 0.1 : 0.35
     readonly property bool active: model.phase === "approaching" || model.phase === "entered"
     readonly property color accent: model.phase === "entered" ? enteredColor : approachColor
     readonly property bool twoLines: layoutMode !== "line" || vertical
@@ -49,6 +54,7 @@ Item {
 
     Rectangle {
         id: dot
+        opacity: view.pulse
         visible: view.highlightStyle === "dot" && view.active
         width: Math.max(5, Math.round(view.textPx * 0.45))
         height: width
@@ -64,7 +70,8 @@ Item {
         anchors.centerIn: parent
         anchors.horizontalCenterOffset: view.highlightStyle === "dot" && !view.vertical ? (dot.width + 4) / 2 : 0
         flow: view.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-        columnSpacing: Kirigami.Units.largeSpacing
+        // A single line reads as one phrase ("Isha in 01:27"), so its words sit closer.
+        columnSpacing: view.layoutMode === "line" ? Kirigami.Units.smallSpacing : Kirigami.Units.largeSpacing
         rowSpacing: 0
 
         // Regular: [name / prayer time] [After / time left]
@@ -111,6 +118,7 @@ Item {
     // Near-prayer highlight: a thin bar on one edge, never a filled background.
     Rectangle {
         id: edge
+        opacity: view.pulse
         visible: view.highlightStyle === "edge" && view.active
         color: view.accent
         radius: Math.min(width, height) / 2
@@ -123,18 +131,35 @@ Item {
             : Math.min(view.height - height, content.y + content.height + 2))
     }
 
-    // Soft blink in the last minutes: only the highlight fades in and out.
+    // "outline": a border and faint fill around the whole widget.
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: 1
+        visible: view.highlightStyle === "outline" && view.active
+        opacity: view.pulse
+        radius: Kirigami.Units.cornerRadius
+        color: Qt.alpha(view.accent, 0.14)
+        border.color: view.accent
+        border.width: Math.max(1, Math.min(3, view.highlightThickness))
+    }
+
+    // Blink in the last minutes: only the highlight changes, and nothing runs otherwise.
     SequentialAnimation {
-        running: view.model.blink && view.active && view.highlightStyle !== "none"
+        running: view.blinking && view.blinkPattern !== "heartbeat"
         loops: Animation.Infinite
-        onRunningChanged: if (!running) { edge.opacity = 1; dot.opacity = 1 }
-        ParallelAnimation {
-            NumberAnimation { target: edge; property: "opacity"; to: view.blinkStrength === "normal" ? 0.1 : 0.35; duration: 700; easing.type: Easing.InOutSine }
-            NumberAnimation { target: dot; property: "opacity"; to: view.blinkStrength === "normal" ? 0.1 : 0.35; duration: 700; easing.type: Easing.InOutSine }
-        }
-        ParallelAnimation {
-            NumberAnimation { target: edge; property: "opacity"; to: 1; duration: 700; easing.type: Easing.InOutSine }
-            NumberAnimation { target: dot; property: "opacity"; to: 1; duration: 700; easing.type: Easing.InOutSine }
-        }
+        onRunningChanged: if (!running) view.pulse = 1
+        NumberAnimation { target: view; property: "pulse"; to: view.dim; duration: 700; easing.type: Easing.InOutSine }
+        NumberAnimation { target: view; property: "pulse"; to: 1; duration: 700; easing.type: Easing.InOutSine }
+    }
+    // Heartbeat: two quick pulses, then a rest.
+    SequentialAnimation {
+        running: view.blinking && view.blinkPattern === "heartbeat"
+        loops: Animation.Infinite
+        onRunningChanged: if (!running) view.pulse = 1
+        NumberAnimation { target: view; property: "pulse"; to: view.dim; duration: 120 }
+        NumberAnimation { target: view; property: "pulse"; to: 1; duration: 120 }
+        NumberAnimation { target: view; property: "pulse"; to: view.dim; duration: 120 }
+        NumberAnimation { target: view; property: "pulse"; to: 1; duration: 120 }
+        PauseAnimation { duration: 600 }
     }
 }
