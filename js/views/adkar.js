@@ -112,7 +112,7 @@ function adkarCardHTML(d, catObj){
                         : (Array.isArray(d.categories) ? d.categories[0] : null);
   const cat = catObj || getCat(catKey);
 
-  const k = `c_${d.id}`;
+  const k = ctrKey(d);
   const cur = counters[k] || 0;
   const pct = Math.min(100, Math.round(cur / d.repeat * 100));
   const isDone = cur >= d.repeat;

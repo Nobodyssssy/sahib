@@ -216,6 +216,9 @@ const saveData = () => store.saveAdkar(data);
 const saveFavs = () => store.saveFavs(favs);
 const saveCtrs = () => store.saveCounters(counters);
 
+/* Counter key of a dhikr as seen from a category (defaults to the open one). */
+const ctrKey = (d, cat = currentCat) => `c_${store.counterId(d, cat)}`;
+
 /* Debounced counter write (still useful — batches rapid taps) */
 const persistCounters = debounce(() => {
   /* Only persist counters that changed since last flush.

@@ -69,6 +69,7 @@ function doDelete(){
       favs = favs.filter(x => x !== id);
       store.removeFav(id);
       delete counters[`c_${id}`];
+      delete counters[`c_-${id}`];
     });
     if(toDelete.length) store.saveCounters(counters);
     store.saveFavs(favs);
@@ -81,9 +82,10 @@ function doDelete(){
     favs = favs.filter(x => x !== delId);
     data = data.filter(x => x.id !== delId);
     delete counters[`c_${delId}`];
+    delete counters[`c_-${delId}`];
     store.deleteAdkar(delId);
     store.removeFav(delId);
-    store.setCounter(delId, 0);
+    store.saveCounters(counters);
     toast('Deleted', 'trash');
     if(currentCat) renderAdkarGrid();
     renderCatsGrid();

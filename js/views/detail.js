@@ -10,7 +10,7 @@ function openDetail(id){
 
   const catKey = Array.isArray(d.categories) ? d.categories[0] : null;
   const cat = getCat(catKey);
-  const k = `c_${id}`;
+  const k = ctrKey(d);
   if(!counters[k]) counters[k] = 0;
 
   const isFav = favs.includes(id);
@@ -139,8 +139,8 @@ function closeDetail(){
 
 async function inc(id){
   await store.checkDailyReset();
-  const k = `c_${id}`;
   const d = data.find(x => x.id === id);
+  const k = ctrKey(d);
   counters[k] = (counters[k] || 0) + 1;
   persistCounters();
   $(`cv-${id}`).textContent = counters[k];
@@ -149,8 +149,8 @@ async function inc(id){
 }
 
 function dec(id){
-  const k = `c_${id}`;
   const d = data.find(x => x.id === id);
+  const k = ctrKey(d);
   if((counters[k] || 0) > 0) counters[k]--;
   persistCounters();
   $(`cv-${id}`).textContent = counters[k];
@@ -158,8 +158,9 @@ function dec(id){
 }
 
 function resetCtr(id){
-  counters[`c_${id}`] = 0;
-  store.setCounter(id, 0);
+  const cid = store.counterId(data.find(x => x.id === id), currentCat);
+  counters[`c_${cid}`] = 0;
+  store.setCounter(cid, 0);
   $(`cv-${id}`).textContent = 0;
   $(`cp-${id}`).style.width = '0%';
 }

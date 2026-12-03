@@ -84,6 +84,13 @@ const store = (() => {
     return true;
   }
 
+  /* Adhkar in both the morning and evening sets are recited twice a day, so the evening
+     pass has its own slot (-id). Morning and every other place keep the plain id. */
+  function counterId(item, cat){
+    const c = item.categories || [];
+    return cat === 'masaa' && c.includes('sabah') && c.includes('masaa') ? -item.id : item.id;
+  }
+
   /* Next local midnight in ms. Built from local date parts, so a 23h/25h DST day is still one day. */
   function nextResetAt(from = new Date()){
     return new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1, 0, 0, 0, 0).getTime();
@@ -175,6 +182,6 @@ const store = (() => {
     getCats, getAdkar, getFavs, getCounters, getLastReset, getPrefs, getMeta,
     saveCats, putCat, deleteCat, saveAdkar, putAdkar, deleteAdkar, deleteAdkarByCat,
     saveFavs, addFav, removeFav, saveCounters, setCounter, clearCounters,
-    setMeta, checkDailyReset, dayKey, nextResetAt, _cache: () => _cache,
+    setMeta, checkDailyReset, dayKey, nextResetAt, counterId, _cache: () => _cache,
   };
 })();

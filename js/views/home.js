@@ -120,7 +120,7 @@ function homeOpenPractice(id){
 
 function gardenAdhkarCard(key, label, glyph){
   const items = data.filter(item => Array.isArray(item.categories) && item.categories.includes(key));
-  const done = items.filter(item => (counters[`c_${item.id}`] || 0) >= item.repeat).length;
+  const done = items.filter(item => (counters[ctrKey(item, key)] || 0) >= item.repeat).length;
   return `<article class="garden-action"><span class="garden-action-icon">${icon(glyph,25)}</span><h2>${label}</h2><p>${items.length} adhkar in your collection</p><div class="garden-progress"><progress value="${done}" max="${items.length || 1}" aria-label="${label} completed"></progress><span>${done} / ${items.length}</span></div><button onclick="startSessionFromCategory('${key}',event)" ${items.length ? '' : 'disabled'}>Start session ${icon('arrow-left',14)}</button></article>`;
 }
 

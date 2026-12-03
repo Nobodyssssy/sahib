@@ -26,11 +26,11 @@ async function startSession(){
   sessIdx = 0;
   for(let i = 0; i < sessItems.length; i++){
     const d = sessItems[i];
-    const k = `c_${d.id}`;
+    const k = ctrKey(d);
     if((counters[k] || 0) < d.repeat){ sessIdx = i; break; }
     if(i === sessItems.length - 1) sessIdx = i;
   }
-  sessTapCount = counters[`c_${sessItems[sessIdx].id}`] || 0;
+  sessTapCount = counters[ctrKey(sessItems[sessIdx])] || 0;
 
   const titleBase = getCat(currentCat).ar;
   const titleTag  = activeTag ? ' · ' + ((typeof _tagLabel === 'function') ? _tagLabel(activeTag) : activeTag) : '';
@@ -48,7 +48,7 @@ async function startSession(){
 function renderSessionStep(){
   if(sessIdx >= sessItems.length){ renderSessionDone(); return; }
   const d = sessItems[sessIdx];
-  const k = `c_${d.id}`;
+  const k = ctrKey(d);
   if(!counters[k]) counters[k] = 0;
   sessTapCount = counters[k];
   const remaining = Math.max(0, d.repeat - sessTapCount);
@@ -143,7 +143,7 @@ function sessSetLang(lang){
 
 async function sessionTap(id, target){
   await store.checkDailyReset();
-  const k = `c_${id}`;
+  const k = ctrKey(sessItems[sessIdx]);
   if((counters[k] || 0) >= target) return;   /* never count past the prescribed repetitions */
   counters[k] = (counters[k] || 0) + 1;
   persistCounters();
@@ -189,7 +189,7 @@ function sessionPrev(){
 /* Undo the last repetition of the current dhikr. */
 async function sessionUndo(){
   if(sessIdx >= sessItems.length) return;
-  const k = `c_${sessItems[sessIdx].id}`;
+  const k = ctrKey(sessItems[sessIdx]);
   if(!(counters[k] > 0)) return;
   counters[k]--;
   persistCounters();
@@ -268,7 +268,7 @@ document.addEventListener('keydown', event => {
   if(event.key === ' '){
     event.preventDefault();
     const item = sessItems[sessIdx];
-    if((counters[`c_${item.id}`] || 0) >= item.repeat) sessionNext();
+    if((counters[ctrKey(item)] || 0) >= item.repeat) sessionNext();
     else sessionTap(item.id, item.repeat);
   } else if(event.key === 'Backspace'){
     event.preventDefault(); sessionUndo();

@@ -206,7 +206,7 @@ window.SahibDesktop=(()=>{
    document.addEventListener('click',event=>{const link=event.target.closest('a[href]');if(link&&/^https?:/.test(link.href)&&new URL(link.href).origin!==location.origin){event.preventDefault();invoke('desktop_open_url',{url:link.href}).catch(error);}});
    setInterval(()=>{if(document.visibilityState==='visible'&&(_settingsTab==='desktop'||audioPlaying))refresh().catch(error)},30000);setInterval(queueSync,6*3600000);queueSync();
    if(isLinuxDesktopUA()){/* Plasma panel widget reads this through widget-state.json */
-    let lastProgress='';const pair=key=>{const items=(typeof data!=='undefined'?data:[]).filter(i=>Array.isArray(i.categories)&&i.categories.includes(key));return [items.filter(i=>(counters[`c_${i.id}`]||0)>=i.repeat).length,items.length];};
+    let lastProgress='';const pair=key=>{const items=(typeof data!=='undefined'?data:[]).filter(i=>Array.isArray(i.categories)&&i.categories.includes(key));return [items.filter(i=>(counters[ctrKey(i,key)]||0)>=i.repeat).length,items.length];};
     const pushProgress=()=>{try{const morning=pair('sabah'),evening=pair('masaa'),sig=JSON.stringify([morning,evening]);if(sig===lastProgress)return;lastProgress=sig;invoke('desktop_adhkar_progress',{morning,evening}).catch(()=>{lastProgress='';});}catch{}};
     pushProgress();setInterval(pushProgress,5000);window.addEventListener('sahib:counters-reset',()=>setTimeout(pushProgress,0));
    }

@@ -60,7 +60,7 @@ function _adkGroupOf(key){
 }
 function _adkStats(c){
   const items = data.filter(d => Array.isArray(d.categories) && d.categories.includes(c.key));
-  const done = items.filter(d => (counters[`c_${d.id}`] || 0) >= d.repeat).length;
+  const done = items.filter(d => (counters[ctrKey(d, c.key)] || 0) >= d.repeat).length;
   return { items, total: items.length, done };
 }
 function _adkExcerpt(items){

@@ -200,3 +200,25 @@ test('nextResetAt is the next local midnight, also across DST changes', () => {
   assert.equal(next(at(2026, 3, 29, 12)), at(2026, 3, 30, 0, 0), 'spring-forward day is 23h long');
   assert.equal(next(at(2026, 12, 31, 20)), at(2027, 1, 1, 0, 0));
 });
+
+test('an adhkar in both morning and evening counts separately, and both reset at midnight', async () => {
+  const clock = { now: at(2026, 11, 10, 9) };
+  const { store, persisted } = makeStore(clock);
+  await store.loadAll();
+  const shared = { id: 7, categories: ['sabah', 'masaa'] };
+  const evening = store.counterId(shared, 'masaa');
+  assert.notEqual(evening, store.counterId(shared, 'sabah'));
+  assert.equal(store.counterId(shared, null), 7, 'outside a set it keeps the old key');
+  assert.equal(store.counterId({ id: 8, categories: ['masaa'] }, 'masaa'), 8);
+  await store.setCounter(store.counterId(shared, 'sabah'), 3);
+  assert.equal(read(store, evening), 0, 'morning progress must not fill the evening set');
+  await store.setCounter(evening, 2);
+  assert.equal(read(store, 7), 3);
+  const reloaded = makeStore(clock, persisted);
+  await reloaded.store.loadAll();
+  assert.equal(read(reloaded.store, evening), 2);
+  clock.now = at(2026, 11, 11, 0, 1);
+  await reloaded.store.checkDailyReset();
+  assert.equal(read(reloaded.store, 7), 0);
+  assert.equal(read(reloaded.store, evening), 0);
+});

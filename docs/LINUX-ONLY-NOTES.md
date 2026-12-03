@@ -41,3 +41,5 @@ Branch `codex/linux-tauri`. Everything below was built for Linux first. Items ma
 - Decide whether Windows keeps the lead chime or uses the optional approach tone.
 - Run the Windows suite (`npm run desktop:test`, `desktop:acceptance`) against the shared changes marked **Shared** above, then build and smoke-test the installer.
 - Optional: a Windows equivalent of the Plasma widget (the Windows taskbar widget already exists; it does not read `widget-state.json`).
+
+- Shared (2026-12-03): morning and evening adhkar count separately (`store.counterId` in `js/store.js`); applies to Windows too.
