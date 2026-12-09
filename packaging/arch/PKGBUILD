@@ -5,7 +5,7 @@
 #   sudo pacman -U sahib-*.pkg.tar.zst
 pkgname=sahib
 pkgver=0.3.0
-pkgrel=1
+pkgrel=4
 pkgdesc='Sahib - Islamic daily companion: prayer times, adhkar, tray reminders (Tauri, native Linux build)'
 arch=('x86_64')
 url='https://github.com/Nobodyssssy/sahib'
@@ -42,11 +42,12 @@ package() {
   local root; root="$(_root)"
   install -Dm755 "$srcdir/target/release/sahib-desktop" "$pkgdir/usr/bin/sahib-desktop"
   install -Dm644 "$startdir/sahib.desktop" "$pkgdir/usr/share/applications/sahib.desktop"
+  # Linux icon set (dark tile, matches the Plasma dock): branding/linux, small sizes use the simplified mark.
   local size
-  for size in 32 128 256; do
-    install -Dm644 "$root/branding/sahib-0.2.4/icon-$size.png" "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/sahib.png"
+  for size in 16 24 32 48 64 128 256 512; do
+    install -Dm644 "$root/branding/linux/icon-$size.png" "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/sahib.png"
   done
-  install -Dm644 "$root/branding/sahib-0.2.4/pwa-512.png" "$pkgdir/usr/share/icons/hicolor/512x512/apps/sahib.png"
+  install -Dm644 "$root/branding/linux/sahib.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/sahib.svg"
   install -Dm644 "$root/branding/sahib-0.2.4/OFL-Amiri.txt" "$pkgdir/usr/share/licenses/$pkgname/OFL-Amiri.txt"
   install -Dm644 "$root/native-resources/fonts/OFL-Tajawal.txt" "$pkgdir/usr/share/licenses/$pkgname/OFL-Tajawal.txt"
   # Plasma 6 panel widget

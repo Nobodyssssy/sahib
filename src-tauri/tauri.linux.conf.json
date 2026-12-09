@@ -6,10 +6,10 @@
       "appimage"
     ],
     "icon": [
-      "../branding/sahib-0.2.4/icon-32.png",
-      "../branding/sahib-0.2.4/icon-128.png",
-      "../branding/sahib-0.2.4/icon-256.png",
-      "../branding/sahib-0.2.4/pwa-512.png"
+      "../branding/linux/icon-32.png",
+      "../branding/linux/icon-128.png",
+      "../branding/linux/icon-256.png",
+      "../branding/linux/icon-512.png"
     ],
     "linux": {
       "deb": {
