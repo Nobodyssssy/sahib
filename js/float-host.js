@@ -42,10 +42,19 @@
     await tauri.event.emit('sahib:float-state', state);
   }
 
+  /* Set by the widgets' Morning / Evening buttons (`sahib:float-category`); otherwise the time of day picks. */
+  let wantedCat = null;
+  async function startSessionFor(cat){
+    if (sessionOpen() && currentCat === cat) return;
+    if (sessionOpen()) closeSession();
+    openCat(cat);
+    await startSession();
+  }
   async function startSessionForNow(){
     const hour = new Date().getHours();
-    openCat(hour >= 3 && hour < 14 ? 'sabah' : 'masaa');
-    await startSession();
+    const cat = wantedCat || (hour >= 3 && hour < 14 ? 'sabah' : 'masaa');
+    wantedCat = null;
+    await startSessionFor(cat);
   }
 
   /* Same effect as the chips in the app's tasbih settings: a new dhikr or target restarts the count. */
@@ -66,8 +75,12 @@
       if (action === 'minus') await tasbihMinus();
       if (action === 'reset') await tasbihReset();
       await setTasbih(action, value);
+    } else if (action === 'open' && (value === 'sabah' || value === 'masaa')) {
+      await startSessionFor(value);
     } else if (!sessionOpen()) {
       if (action === 'open' || action === 'plus') await startSessionForNow();
+    } else if (action === 'done') {
+      closeSession();
     } else if (sessIdx < sessItems.length) {
       const d = sessItems[sessIdx];
       if (action === 'plus') await sessionTap(d.id, d.repeat);
@@ -83,6 +96,14 @@
     if (kind !== 'tasbih' && kind !== 'adhkar') return;
     seen[kind] = Date.now();
     queue = queue.then(() => act(kind, action, value)).catch(err => console.warn('[float]', err));
+  });
+  tauri.event.listen('sahib:float-category', ({ payload }) => {
+    if (payload !== 'sabah' && payload !== 'masaa') return;
+    wantedCat = payload;
+    seen.adhkar = Date.now();
+    /* Float already open: switch now. A new float starts the session itself with its first 'open'. */
+    queue = queue.then(async () => { await store.whenReady(); if (sessionOpen()) { wantedCat = null; await startSessionFor(payload); } await publish('adhkar', true); })
+      .catch(err => console.warn('[float]', err));
   });
   /* Changes made in the main window reach an open float too. */
   setInterval(() => {

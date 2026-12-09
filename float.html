@@ -10,20 +10,38 @@
   @font-face { font-family:'Amiri'; font-weight:700; src:url('assets/fonts/Amiri-Bold.woff2') format('woff2'); }
   @font-face { font-family:'Tajawal'; font-weight:400; src:url('assets/fonts/Tajawal-Regular.woff2') format('woff2'); }
   @font-face { font-family:'Tajawal'; font-weight:700; src:url('assets/fonts/Tajawal-Bold.woff2') format('woff2'); }
-  :root { --surface:#1e2530; --surface-2:#161c25; --text:#f0ece2; --text-muted:#a9a396; --border:#38414f; --accent:#c9a84c; }
+  :root { --surface:#ffffff; --surface-2:#f6f8f7; --text:#1d2420; --text-muted:#5d6a63; --border:#d9e0dc; --accent:#2f8f5b; }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; }
-  body { background:var(--surface-2); color:var(--text); font:14px var(--font-ui, Tajawal), sans-serif; display:flex; flex-direction:column; gap:8px; padding:10px; overflow:hidden; }
-  header { display:flex; justify-content:space-between; align-items:center; gap:8px; color:var(--text-muted); font-size:12px; }
-  #dhikr { flex:1; min-height:0; overflow:auto; text-align:center; font:26px/2 Amiri, serif; }
-  #count { align-self:center; min-width:104px; height:104px; border-radius:52px; border:3px solid var(--accent); background:var(--surface); color:var(--text); font:600 30px var(--font-ui, system-ui); font-variant-numeric:tabular-nums; cursor:pointer; flex:none; }
-  #count.done { background:var(--accent); color:var(--surface-2); }
+  body { background:var(--surface-2); color:var(--text); font:14px var(--font-ui, Tajawal), sans-serif; display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--border); }
+  /* Own title bar (the window has no system decorations): drag anywhere on it, pin, minimise, close. */
+  #bar { height:36px; flex:none; display:flex; align-items:center; gap:6px; padding:0 4px 0 10px; border-bottom:1px solid var(--border); color:var(--text-muted); font-size:12px; user-select:none; cursor:default; }
+  #bar img { width:16px; height:16px; pointer-events:none; }
+  #progress { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; pointer-events:none; font-variant-numeric:tabular-nums; }
+  .wc { width:28px; height:28px; border:0; border-radius:7px; background:transparent; color:var(--text-muted); display:grid; place-items:center; padding:0; }
+  .wc:hover { background:color-mix(in srgb, var(--text) 10%, transparent); color:var(--text); }
+  .wc.close:hover { background:#e5484d; color:#fff; }
+  .wc[aria-pressed="true"] { color:var(--accent); }
+  .wc svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  main { flex:1; min-height:0; display:flex; flex-direction:column; gap:10px; padding:10px 12px 12px; }
+  #dhikr { flex:1; min-height:0; overflow:auto; text-align:center; font:26px/1.9 Amiri, serif; display:flex; align-items:center; justify-content:center; }
+  #count { align-self:center; width:128px; height:128px; border-radius:50%; border:0; padding:0; position:relative; cursor:pointer; flex:none; touch-action:manipulation;
+    background:conic-gradient(var(--accent) calc(var(--p, 0) * 1%), color-mix(in srgb, var(--text) 10%, var(--surface)) 0); color:var(--text);
+    font:700 32px var(--font-ui, system-ui); font-variant-numeric:tabular-nums; display:grid; place-items:center; }
+  #count::before { content:""; position:absolute; inset:7px; border-radius:50%; background:var(--surface); transition:background .08s; }
+  #count span { position:relative; }
+  #count.hit::before { background:color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+  #count.done { background:var(--accent); }
+  #count.done::before { background:var(--accent); }
+  #count.done span { color:var(--surface); }
   footer { display:flex; justify-content:center; gap:6px; flex-wrap:wrap; }
   button { cursor:pointer; }
-  header button, footer button { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:3px 10px; font:inherit; font-size:12px; }
-  header button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  footer button { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:7px; padding:4px 10px; font:inherit; font-size:12px; }
+  footer button:hover { border-color:var(--accent); }
   button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  select { background-color:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:3px 6px; font:12px var(--font-ui, Tajawal), sans-serif; min-width:0; }
+  #keys { display:flex; flex-wrap:wrap; justify-content:center; gap:2px 10px; font-size:11px; color:var(--text-muted); }
+  kbd { font:600 10.5px var(--font-ui, system-ui); border:1px solid var(--border); border-bottom-width:2px; border-radius:4px; padding:0 4px; background:var(--surface); }
+  select { background-color:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:7px; padding:3px 6px; font:12px var(--font-ui, Tajawal), sans-serif; min-width:0; }
   /* WebKitGTK paints a native light list box unless the control's own look is switched off. */
   select { -webkit-appearance:none; appearance:none; padding-inline:10px 24px; cursor:pointer;
     background-image:linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
@@ -39,10 +57,17 @@
 </style>
 </head>
 <body>
-<header><span id="progress"></span><button id="pin" type="button" aria-pressed="false">Keep on top</button></header>
+<header id="bar" data-tauri-drag-region>
+  <img src="icons/app-64.png" alt="" data-tauri-drag-region>
+  <span id="progress" data-tauri-drag-region></span>
+  <button id="pin" class="wc" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 4h6l-1 5 3 3H7l3-3zM12 12v8"/></svg></button>
+  <button id="min" class="wc" type="button"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+  <button id="close" class="wc close" type="button"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</header>
+<main>
 <div id="choose" hidden><select id="dhikr-pick" dir="rtl" aria-label="Dhikr"></select><select id="target-pick" aria-label="Target"></select></div>
 <div id="dhikr" dir="rtl" lang="ar">…</div>
-<button id="count" type="button" aria-label="Count one">0</button>
+<button id="count" type="button" aria-label="Count one"><span>0</span></button>
 <div id="colors" hidden></div>
 <footer>
   <button id="prev" type="button">Previous</button>
@@ -50,6 +75,8 @@
   <button id="next" type="button">Next</button>
   <button id="reset" type="button">Reset</button>
 </footer>
+<div id="keys"></div>
+</main>
 <script src="js/float.js"></script>
 </body>
 </html>

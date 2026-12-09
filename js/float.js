@@ -39,8 +39,10 @@
     document.documentElement.style.colorScheme = s.dark ? 'dark' : 'light';
     document.title = 'Sahib · ' + (kind === 'tasbih' ? 'Tasbih' : 'Adhkar');
     el('dhikr').textContent = s.finished ? 'جزاك الله خيراً' : s.text;
-    el('count').textContent = s.finished ? '✓' : s.count;
+    el('count').firstChild.textContent = s.finished ? '✓' : s.count;
+    el('count').style.setProperty('--p', s.finished ? 100 : Math.min(100, s.count / Math.max(1, s.target) * 100));
     el('count').classList.toggle('done', s.finished || s.count >= s.target);
+    el('count').ariaLabel = s.finished ? t('Finish the session', 'إنهاء الجلسة') : t('Count one', 'عدّ واحدة');
     el('progress').textContent = s.finished ? t('Session complete', 'اكتملت الجلسة')
       : (s.position ? s.position + ' · ' : '') + s.count + ' / ' + s.target;
     el('prev').hidden = el('next').hidden = kind === 'tasbih';
@@ -49,30 +51,73 @@
     if (kind === 'tasbih') renderTasbih(s);
     el('prev').textContent = t('Previous', 'السابق');
     el('next').textContent = t('Next', 'التالي');
-    el('pin').textContent = t('Keep on top', 'إبقاء في الأعلى');
+    el('pin').title = el('pin').ariaLabel = t('Keep on top (P)', 'إبقاء في الأعلى (P)');
+    el('min').title = el('min').ariaLabel = t('Minimise', 'تصغير');
+    el('close').title = el('close').ariaLabel = t('Close (Esc)', 'إغلاق (Esc)');
+    const keys = kind === 'tasbih'
+      ? [['Space', t('+1', '+1')], ['⌫', '−1'], ['↑↓', t('dhikr', 'الذكر')], ['R', t('reset', 'إعادة')], ['P', t('on top', 'في الأعلى')]]
+      : [['Space', t('count', 'عدّ')], ['⌫', '−1'], ['↑↓', t('move', 'تنقّل')], ['P', t('on top', 'في الأعلى')], ['Esc', t('close', 'إغلاق')]];
+    const signature = JSON.stringify(keys);
+    if (el('keys').dataset.k !== signature) {
+      el('keys').dataset.k = signature;
+      el('keys').replaceChildren(...keys.map(([k, label]) => { const span = document.createElement('span'), kbd = document.createElement('kbd'); kbd.textContent = k; span.append(kbd, ' ' + label); return span; }));
+    }
   }
 
   /* Space / Enter / the big button: count, or move on once this dhikr is complete. */
-  const plus = () => send(kind === 'adhkar' && state && state.count >= state.target ? 'next' : 'plus');
-  el('count').onclick = plus;
+  const plus = () => {
+    if (state && state.finished) { send('done'); current.close(); return; }
+    send(kind === 'adhkar' && state && state.count >= state.target ? 'next' : 'plus');
+  };
+  /* Count on press: a click whose pointer moves a little between press and release still counts. */
+  el('count').addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    el('count').classList.add('hit'); setTimeout(() => el('count').classList.remove('hit'), 90);
+    plus();
+  });
+  /* Tasbih: step through the preset list (wraps). */
+  const stepDhikr = delta => {
+    if (!state || !state.presets?.length) return;
+    const n = state.presets.length, from = Number.isInteger(state.preset) ? state.preset : (delta > 0 ? -1 : 0);
+    send('dhikr', ((from + delta) % n + n) % n);
+  };
+  let resetArmed = 0;
+  const resetKey = () => {
+    /* R twice within two seconds, so a stray key does not wipe a count. */
+    if (Date.now() - resetArmed < 2000) { resetArmed = 0; send('reset'); el('progress').textContent = ''; return; }
+    resetArmed = Date.now();
+    el('progress').textContent = state?.language === 'ar' ? 'اضغط R مرة أخرى للإعادة' : 'Press R again to reset';
+  };
+  const togglePin = async () => {
+    const pinned = el('pin').getAttribute('aria-pressed') !== 'true';
+    await tauri.core.invoke('desktop_float_pin', { pinned });
+    el('pin').setAttribute('aria-pressed', String(pinned));
+  };
+  el('min').onclick = () => current.minimize();
+  el('close').onclick = () => current.close();
   el('minus').onclick = () => send('minus');
   el('prev').onclick = () => send('prev');
   el('next').onclick = () => send('next');
   el('reset').onclick = () => send('reset');
   el('dhikr-pick').onchange = () => send('dhikr', Number(el('dhikr-pick').value));
   el('target-pick').onchange = () => send('target', Number(el('target-pick').value));
-  el('pin').onclick = async () => {
-    const pinned = el('pin').getAttribute('aria-pressed') !== 'true';
-    await tauri.core.invoke('desktop_float_pin', { pinned });
-    el('pin').setAttribute('aria-pressed', String(pinned));
-  };
+  el('pin').onclick = togglePin;
   document.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Escape') { event.preventDefault(); current.close(); return; }
-    if ((event.key === ' ' || event.key === 'Enter') && !event.target.closest('footer, header, select, #colors')) {
+    if (event.target.closest?.('footer, header, select, #colors')) return;
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (key === ' ' || key === 'Enter' || key === 'ArrowRight') {
       event.preventDefault();
       if (!event.repeat) plus();
-    } else if (event.key === 'Backspace') {
+    } else if (key === 'ArrowDown' || key === 'ArrowUp') {
+      event.preventDefault();
+      if (kind === 'adhkar') send(key === 'ArrowDown' ? 'next' : 'prev');
+      else stepDhikr(key === 'ArrowDown' ? 1 : -1);
+    } else if (key === 'r' && kind === 'tasbih') { event.preventDefault(); resetKey();
+    } else if (key === 'p') { event.preventDefault(); togglePin();
+    } else if (key === 'Backspace' || key === 'ArrowLeft') {
       event.preventDefault(); send('minus');
     }
   });
@@ -89,7 +134,8 @@
     ready = true; render(payload);
   }).then(() => {
     /* The heartbeat tells the main window this float is open; the first one may start a session. */
-    const hello = () => send(ready ? 'hello' : 'open');
+    const cat = new URLSearchParams(location.search).get('cat');
+    const hello = () => ready ? send('hello') : send('open', cat);
     hello(); setInterval(hello, 2000);
   });
 })();

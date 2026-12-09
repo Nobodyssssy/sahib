@@ -20,8 +20,8 @@ fs.writeFileSync(widgetEntry,widgetHTML.replace('</head>','<link rel="stylesheet
 // Only the packaged app loads the platform adapter.
 const entry=path.join(out,'index.html');
 let html=fs.readFileSync(entry,'utf8');
-html=html.replace('</head>','<link rel="stylesheet" href="css/desktop.css"></head>')
- .replace(/(<script src="js\/app\.js[^\"]*"><\/script>)/,'<script src="js/float-host.js"></script><script src="js/desktop.js"></script>$1')
+html=html.replace('</head>','<link rel="stylesheet" href="css/desktop.css"><link rel="stylesheet" href="css/linux.css"></head>')
+ .replace(/(<script src="js\/app\.js[^\"]*"><\/script>)/,'<script src="js/float-host.js"></script><script src="js/desktop.js"></script><script src="js/linux-shell.js"></script><script src="js/linux-home.js"></script><script src="js/linux-asma.js"></script>$1')
  ;
 {
  const brand=path.join(root,'branding','sahib-0.2.4');

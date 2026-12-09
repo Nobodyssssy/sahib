@@ -98,3 +98,45 @@ body[data-state=soon] .widget-compact,body[data-state=entered] .widget-compact{b
 body[data-blink=true] .widget-compact,body[data-blink=true] .prayer-widget{animation:widget-edge-pulse 1.4s ease-in-out infinite}
 @keyframes widget-edge-pulse{0%,100%{box-shadow:inset 0 -3px var(--edge,#d4a72c)}50%{box-shadow:inset 0 -3px color-mix(in srgb,var(--edge,#d4a72c) 30%,transparent)}}
 @media(prefers-reduced-motion:reduce){body[data-blink=true] .widget-compact,body[data-blink=true] .prayer-widget{animation:none;box-shadow:inset 0 -3px var(--edge,#d4a72c)}}
+
+/* Linux: Morning / Evening / Tasbih open the floating windows straight from the panel. */
+.practice-floats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:6px}.practice-floats[hidden]{display:none}.practice-floats button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border:1px solid var(--widget-line);border-radius:10px;background:var(--widget-surface);color:var(--widget-text);cursor:pointer}.practice-floats button:hover{border-color:var(--widget-accent)}.practice-floats strong{font-size:12px}.practice-floats small{font-size:10.5px;color:var(--widget-muted);font-variant-numeric:tabular-nums}.practice-floats small[data-done="true"]{color:var(--widget-accent)}
+
+/* ── Linux "Plasma native" panel (html.lx-panel, set by js/desktop-widget.js on Linux only) ── */
+html.lx-panel body { background: transparent; }
+html.lx-panel .prayer-widget { font-family: system-ui, "Noto Sans", var(--widget-font, sans-serif); border-radius: 14px !important; border: 1px solid var(--widget-line) !important; background: var(--widget-soft) !important; box-shadow: none !important; padding: 12px !important; gap: 10px !important; color: var(--widget-text); }
+html.lx-panel .prayer-widget > header { min-height: 28px; padding: 0 !important; }
+html.lx-panel .widget-heading { font-size: 12.5px !important; color: var(--widget-muted) !important; gap: 6px; }
+html.lx-panel .prayer-widget > header nav { gap: 2px !important; }
+html.lx-panel .prayer-widget > header :is(nav button, #widget-refresh) { width: 28px !important; height: 28px !important; min-width: 0 !important; border: 0 !important; border-radius: 7px !important; background: transparent !important; box-shadow: none !important; color: var(--widget-muted) !important; display: grid; place-items: center; padding: 0 !important; }
+html.lx-panel .prayer-widget > header :is(nav button, #widget-refresh):hover { background: color-mix(in srgb, var(--widget-text) 9%, transparent) !important; color: var(--widget-text) !important; }
+html.lx-panel .prayer-widget > header #widget-close:hover { background: #e5484d !important; color: #fff !important; }
+html.lx-panel .widget-hero { background: var(--widget-surface) !important; border: 1px solid var(--widget-line) !important; border-radius: 10px !important; padding: 12px 14px !important; min-height: 0 !important; box-shadow: none !important; }
+html.lx-panel .widget-hero::before, html.lx-panel .widget-hero::after { display: none !important; }
+html.lx-panel .widget-landmark { display: none !important; }
+html.lx-panel #widget-name { font: 700 24px/1.15 system-ui, sans-serif !important; color: var(--widget-text) !important; letter-spacing: -.01em; }
+html.lx-panel .widget-hero p, html.lx-panel .widget-date { font-size: 12px !important; color: var(--widget-muted) !important; }
+html.lx-panel #widget-clock { font: 700 24px/1.15 system-ui, sans-serif !important; color: var(--widget-text) !important; font-variant-numeric: tabular-nums; }
+html.lx-panel #widget-countdown { font: 600 13px system-ui, sans-serif !important; color: var(--widget-accent) !important; background: transparent !important; border: 0 !important; padding: 0 !important; font-variant-numeric: tabular-nums; }
+html.lx-panel .widget-timetable { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; }
+html.lx-panel .widget-timetable .prayer-row { display: flex !important; flex-direction: row !important; justify-content: space-between !important; align-items: center !important; gap: 6px; min-height: 0 !important; padding: 6px 9px !important; border: 1px solid var(--widget-line) !important; border-radius: 8px !important; background: var(--widget-surface) !important; box-shadow: none !important; font-size: 12.5px !important; color: var(--widget-text) !important; }
+html.lx-panel .widget-timetable .prayer-row > span { display: flex !important; flex-direction: row !important; align-items: center; gap: 5px; font-weight: 500; }
+html.lx-panel .widget-timetable .prayer-row .wi { width: 14px !important; height: 14px !important; color: var(--widget-muted); }
+html.lx-panel .widget-timetable .prayer-row time { font: 600 12.5px system-ui, sans-serif !important; font-variant-numeric: tabular-nums; margin: 0 !important; }
+html.lx-panel .widget-timetable .prayer-row small { display: none !important; }
+html.lx-panel .widget-timetable .prayer-row.passed { color: var(--widget-muted) !important; }
+html.lx-panel .widget-timetable .prayer-row.sunrise { border-style: dashed !important; }
+html.lx-panel .widget-timetable .prayer-row.next { border-color: var(--widget-accent) !important; background: color-mix(in srgb, var(--widget-accent) 14%, var(--widget-surface)) !important; font-weight: 700; }
+html.lx-panel .widget-timetable .prayer-row.next .wi { color: var(--widget-accent); }
+html.lx-panel .widget-practice { background: transparent !important; border: 0 !important; padding: 0 !important; }
+html.lx-panel .practice-head { margin-bottom: 6px !important; font-size: 12.5px !important; }
+html.lx-panel .practice-head strong { font-weight: 600; }
+html.lx-panel .practice-floats { margin-bottom: 6px; }
+html.lx-panel .practice-floats button { border-radius: 9px !important; padding: 8px 4px !important; }
+html.lx-panel .widget-reminder { border-inline-start-width: 1px !important; border-radius: 9px !important; min-height: 0 !important; padding: 7px 10px !important; background: var(--widget-surface) !important; }
+html.lx-panel .widget-timer { border-radius: 10px !important; border: 1px solid var(--widget-line) !important; background: var(--widget-surface) !important; box-shadow: none !important; }
+html.lx-panel #timer-countdown { font: 600 15px system-ui, sans-serif !important; font-variant-numeric: tabular-nums; }
+html.lx-panel .prayer-widget > footer { gap: 6px !important; }
+html.lx-panel .prayer-widget > footer button { min-height: 30px !important; height: 30px; padding: 0 8px !important; border-radius: 7px !important; border: 1px solid var(--widget-line) !important; background: var(--widget-surface) !important; color: var(--widget-text) !important; font: 500 12px system-ui, sans-serif !important; box-shadow: none !important; }
+html.lx-panel .prayer-widget > footer button:hover { border-color: var(--widget-accent) !important; }
+html.lx-panel .prayer-widget :is(button):focus-visible { outline: 2px solid var(--widget-accent); outline-offset: 1px; }

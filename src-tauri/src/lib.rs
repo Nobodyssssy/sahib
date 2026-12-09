@@ -706,12 +706,22 @@ fn candidate_tray_image(app: &tauri::AppHandle) -> tauri::Result<tauri::image::I
             .map(|m| m.scale_factor())
             .unwrap_or(1.))
     .round() as u32;
+    #[cfg(windows)]
     let bytes: &[u8] = match size {
         0..=16 => include_bytes!("../../branding/sahib-0.2.4/tray-16.png"),
         17..=20 => include_bytes!("../../branding/sahib-0.2.4/tray-20.png"),
         21..=24 => include_bytes!("../../branding/sahib-0.2.4/tray-24.png"),
         25..=32 => include_bytes!("../../branding/sahib-0.2.4/tray-32.png"),
         _ => include_bytes!("../../branding/sahib-0.2.4/tray-48.png"),
+    };
+    // Linux: the dark-tile icon set that matches the Plasma dock (branding/linux).
+    #[cfg(not(windows))]
+    let bytes: &[u8] = match size {
+        0..=16 => include_bytes!("../../branding/linux/tray-16.png"),
+        17..=20 => include_bytes!("../../branding/linux/tray-20.png"),
+        21..=24 => include_bytes!("../../branding/linux/tray-24.png"),
+        25..=32 => include_bytes!("../../branding/linux/tray-32.png"),
+        _ => include_bytes!("../../branding/linux/tray-48.png"),
     };
     tauri::image::Image::from_bytes(bytes)
 }
@@ -915,14 +925,33 @@ fn desktop_sync_schedule(
 }
 #[tauri::command]
 async fn desktop_open_float(window: tauri::WebviewWindow, app: tauri::AppHandle, kind: String) -> Result<(), String> {
-    require_main(&window)?;
+    // The main window's Float buttons and the prayer panel's Morning / Evening / Tasbih buttons.
+    if window.label() != "main" && !is_widget(window.label()) {
+        return Err("Local Sahib windows only".into());
+    }
     #[cfg(not(windows))]
-    return linux::float::open(&app, &kind);
+    {
+        linux::float::open(&app, &kind)?;
+        // Float chosen from the main window: only the floating window stays on screen. The hidden main
+        // window keeps the session and counts (js/float-host.js); the tray or the panel brings it back.
+        if window.label() == "main" {
+            let _ = window.hide();
+        }
+        Ok(())
+    }
     #[cfg(windows)]
     {
-        let _ = (app, kind);
+        let _ = (app, kind, window);
         Err("Floating windows are not available on Windows".into())
     }
+}
+#[tauri::command]
+fn desktop_system_palette(window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
+    require_main(&window)?;
+    #[cfg(not(windows))]
+    return linux::palette::read();
+    #[cfg(windows)]
+    Err("Desktop colours are available on Linux only".into())
 }
 #[tauri::command]
 fn desktop_float_pin(window: tauri::WebviewWindow, pinned: bool) -> Result<(), String> {
@@ -1086,6 +1115,12 @@ fn widget_payload(app: &tauri::AppHandle, label: &str) -> Result<serde_json::Val
     value["widgetExpanded"] = view.expanded.into();
     value["view"] = serde_json::to_value(view).unwrap();
     value["systemLight"] = taskbar::system_light().into();
+    {
+        // Morning / evening adhkar progress for the panel's practice buttons (same rules as the Plasma widget).
+        let progress = *state.adhkar_progress.lock().unwrap();
+        let d = state.disk.lock().map_err(|e| e.to_string())?;
+        value["adhkar"] = widget_state::build(now, &d.schedule, progress, false).0["adhkar"].take();
+    }
     Ok(value)
 }
 #[tauri::command]
@@ -1655,6 +1690,10 @@ pub fn run() {
             if args.iter().any(|a| a == "--widget") {
                 return linux::panel::toggle(app);
             }
+            #[cfg(not(windows))]
+            if linux::float::from_args(app, &args) {
+                return;
+            }
             let _ = args;
             show_main(app)
         }))
@@ -1672,6 +1711,7 @@ pub fn run() {
             desktop_adhkar_progress,
             desktop_open_float,
             desktop_float_pin,
+            desktop_system_palette,
             desktop_set_preferences,
             desktop_show_main,
             desktop_hide_widget,
@@ -1729,6 +1769,9 @@ pub fn run() {
                 if experiment::mode()!="keep" && (config.label=="widget"&&(!prefs.widget_visible||prefs.widget_mode=="taskbar"&&prefs.widget_renderer!="web"&&experiment::mode()=="native") || config.label=="main"&&prefs.start_minimized) {continue;}
                 let h = app.handle().clone();
                 let builder = tauri::WebviewWindowBuilder::from_config(app, config)?;
+                // Linux: the main window draws its own title bar (js/linux-shell.js).
+                #[cfg(not(windows))]
+                let builder = if config.label == "main" { builder.decorations(false) } else { builder };
                 #[cfg(any(debug_assertions, feature = "desktop-qa"))]
                 let builder = if let Some(test_dir) = std::env::var_os("SAHIB_TEST_DATA_DIR").filter(|_| app.config().identifier == "com.sahib.companion.qa") {
                     let builder = builder.data_directory(PathBuf::from(test_dir).join("webview"));
@@ -1789,7 +1832,7 @@ pub fn run() {
             apply_widget(app.handle(), &prefs);
             // Linux: started by the Plasma widget (`--widget`), open only the prayer panel.
             #[cfg(not(windows))]
-            let panel_only = std::env::args().any(|a| a == "--widget");
+            let panel_only = std::env::args().any(|a| a == "--widget" || a.starts_with("--float="));
             #[cfg(windows)]
             let panel_only = false;
             if !prefs.start_minimized && !panel_only {
@@ -1797,7 +1840,7 @@ pub fn run() {
             }
             *app.state::<DesktopState>().scheduler_worker.lock().unwrap()=Some(start_scheduler(app.handle().clone()));
             #[cfg(not(windows))]
-            if panel_only {
+            if panel_only && !linux::float::from_args(app.handle(), &std::env::args().collect::<Vec<_>>()) {
                 linux::panel::toggle(app.handle());
             }
             let handle=app.handle().clone();

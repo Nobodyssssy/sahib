@@ -15,6 +15,10 @@
     { id: 'rose-pine',  label: 'Rosé Pine',  hint: 'Warm dusk' }
   ];
   const MODES = ['dark', 'light'];
+  /* Linux desktop: a "Desktop" family that takes its colours from the KDE colour scheme (js/linux-shell.js),
+     and Sahib's own family defaults to its green accent. Windows and the web app are unchanged. */
+  const LINUX_DESKTOP = (!!window.__TAURI__ || /[?&]linux\b/.test(location.search)) && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+  if (LINUX_DESKTOP) THEMES.push({ id: 'desktop', label: 'Desktop', hint: 'Plasma colours' });
 
   /* Accent IDs stay stable so saved preferences survive theme changes. The
      labels and colours are owned by each family — there is no global accent
@@ -36,12 +40,13 @@
     aura: { mauve:'Purple', teal:'Green', gold:'Orange', red:'Red', pink:'Pink', sky:'Blue' },
     dracula: { mauve:'Purple', pink:'Pink', teal:'Cyan', green:'Green', gold:'Yellow', peach:'Orange', red:'Red' },
     'tokyo-night': { blue:'Blue', mauve:'Magenta', sky:'Cyan', teal:'Teal', green:'Green', gold:'Yellow', peach:'Orange', red:'Red' },
-    'rose-pine': { pink:'Rose', mauve:'Iris', teal:'Foam', blue:'Pine', gold:'Gold', red:'Love' }
+    'rose-pine': { pink:'Rose', mauve:'Iris', teal:'Foam', blue:'Pine', gold:'Gold', red:'Love' },
+    desktop: { blue:'System accent' }
   };
-  const DEFAULT_ACCENTS = { sahib:'peach', catppuccin:'peach', aura:'gold', dracula:'peach', 'tokyo-night':'peach', 'rose-pine':'gold' };
+  const DEFAULT_ACCENTS = { sahib: LINUX_DESKTOP ? 'green' : 'peach', catppuccin:'peach', aura:'gold', dracula:'peach', 'tokyo-night':'peach', 'rose-pine':'gold', desktop:'blue' };
   let familyAccents = {};
 
-  const THEME_FONTS = {sahib:'tajawal',aura:'dm-sans',dracula:'inter',catppuccin:'manrope','rose-pine':'amiri','tokyo-night':'cairo'};
+  const THEME_FONTS = {sahib:'tajawal',aura:'dm-sans',dracula:'inter',catppuccin:'manrope','rose-pine':'amiri','tokyo-night':'cairo',desktop:'tajawal'};
   const FONTS = [
     {id:'tajawal',label:'Tajawal',hint:'Sahib'},
     {id:'dm-sans',label:'DM Sans',hint:'Aura'},
@@ -182,6 +187,12 @@
       sidebarPosition = normalizeSidebarPosition(savedPosition || 'left');
       sidebarCollapsed = savedCollapsed === true;
 
+      /* Linux, once: the Sahib family moves to its new default green accent. */
+      if (LINUX_DESKTOP && !(await store.getMeta('linuxGreenDefault'))) {
+        if (theme === 'sahib') accent = 'green';
+        await store.setMeta('linuxGreenDefault', true);
+        if (theme === 'sahib') await store.setMeta('accent', 'green');
+      }
       /* One-time migration from the old five-accent names. */
       if (savedAccent && !ACCENT_IDS.includes(savedAccent) && normalizeAccent(savedAccent) !== savedAccent) {
         await store.setMeta('accent', normalizeAccent(savedAccent));

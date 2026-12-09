@@ -10,6 +10,8 @@ function reportPanelPhase(phase,renderStart=performance.now(),openId=widgetOpenI
  window.__TAURI__.core.invoke('desktop_panel_phase',{id:widgetOpenId,phase,metrics}).catch(()=>{});
 }
 
+/* Linux: the panel takes the Plasma-native look (css/desktop-widget.css, html.lx-panel). */
+if(/Linux/.test(navigator.userAgent)&&!/Android/.test(navigator.userAgent))document.documentElement.classList.add('lx-panel');
 (async()=>{
  const invoke=window.__TAURI__.core.invoke,el=id=>document.getElementById(id);
  let timerEditing=false,timerKey="",presentationOffset=0,timerFinished=false;
@@ -75,6 +77,9 @@ function reportPanelPhase(phase,renderStart=performance.now(),openId=widgetOpenI
   const timetable=next&&day?.prayers.every(p=>p.at<next.at)?(s.widgetDays||[]).find(d=>d.prayers.some(p=>p.at===next.at)):day;
   el('timetable-date').hidden=!timetable||timetable===day;put('timetable-date',timetable&&timetable!==day?text('Upcoming · ','القادم · ')+timetable.label:'');
   el('widget-timetable').replaceChildren();for(const prayer of timetable?.prayers||[]){const row=document.createElement('div');row.className='prayer-row'+(prayer.at<=now?' passed':'')+(prayer.at===next?.at?' next':'');const label=document.createElement('span'),time=document.createElement('time');label.append(icon(icons[prayer.name]||'clock'),document.createTextNode(ar?prayer.nameAr:prayer.name));time.textContent=prayer.clock;if(prayer.name==='Sunrise'){row.classList.add('sunrise');row.title=text('Sunrise · time marker, not an obligatory prayer','الشروق · علامة زمنية وليست صلاة مفروضة');row.setAttribute('role','group');row.setAttribute('aria-label',row.title+' · '+prayer.clock);const kind=document.createElement('small');kind.textContent=text('Marker','علامة');label.append(kind);}if(prayer.at===next?.at)row.setAttribute('aria-current','true');row.append(label,time);el('widget-timetable').append(row);}
+  if(/Linux/.test(navigator.userAgent)&&!/Android/.test(navigator.userAgent)){const floats=el('practice-floats'),a=state.adhkar||{},part=x=>x&&x.total?(x.done>=x.total?'✓ ':'')+x.done+' / '+x.total:'—';floats.hidden=false;
+   const rows={'adhkar:sabah':[text('Morning','الصباح'),a.morning],'adhkar:masaa':[text('Evening','المساء'),a.evening],'tasbih':[text('Tasbih','التسبيح'),null]};
+   for(const b of floats.children){const [label,prog]=rows[b.dataset.float];b.firstChild.textContent=label;b.lastChild.textContent=prog?part(prog):text('Counter','العدّاد');b.lastChild.dataset.done=String(!!prog&&prog.total>0&&prog.done>=prog.total);b.title=text('Open in a floating window','فتح في نافذة عائمة');}}
   const reminders=p.widgetReminders?(day?.reminders||[]):[],key=JSON.stringify([s.language,reminders]);
   if(key!==remindersKey){remindersKey=key;el('widget-reminders').replaceChildren();
    for(const reminder of reminders.slice(0,3)){const button=document.createElement('button');button.className='widget-reminder';const title=document.createElement('strong'),detail=document.createElement('small');title.textContent=reminder.title;detail.textContent=reminder.detail;const copy=document.createElement('span');copy.className='reminder-copy';copy.append(title,detail);button.append(icon('calendar'),copy,icon('chevron'));button.onclick=()=>action('practice');el('widget-reminders').append(button);}
@@ -132,7 +137,7 @@ function reportPanelPhase(phase,renderStart=performance.now(),openId=widgetOpenI
  for(const field of ['timer-minutes','timer-repeat','timer-focus'])el(field).addEventListener('input',()=>{timerEditing=true;});
  function expandTimer(expanded){el('timer-controls').hidden=!expanded;el('timer-toggle').setAttribute('aria-expanded',String(expanded));put('timer-chevron',expanded?'⌃':'⌄');fit();}
  el('timer-toggle').onclick=()=>expandTimer(el('timer-controls').hidden);
- el('practice-all').onclick=()=>action('practice');
+ el('practice-all').onclick=()=>action('practice');for(const b of el('practice-floats').children)b.onclick=()=>invoke('desktop_open_float',{kind:b.dataset.float}).catch(console.error);
  el('widget-timer-open').onclick=()=>{expandTimer(true);el('widget-timer').scrollIntoView({block:'nearest'});el('timer-minutes').focus();};
  for(const action of ['start','restart','stop'])el('timer-'+action).onclick=()=>timerAction(action);
  document.querySelectorAll('[data-timer-minutes]').forEach(b=>b.onclick=()=>{timerEditing=true;el('timer-minutes').value=b.dataset.timerMinutes;put('timer-countdown',String(b.dataset.timerMinutes).padStart(2,'0')+':00');});

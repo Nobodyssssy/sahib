@@ -46,6 +46,10 @@ PlasmoidItem {
     function togglePanel() {
         launcher.connectSource("sahib-desktop --widget >/dev/null 2>&1 &")
     }
+    // Morning / evening adhkar or the tasbih in Sahib's floating window ("adhkar:sabah", "adhkar:masaa", "tasbih").
+    function openFloat(kind) {
+        launcher.connectSource("sahib-desktop --float=" + kind + " >/dev/null 2>&1 &")
+    }
 
     Plasmoid.contextualActions: [
         PlasmaCore.Action {
@@ -57,6 +61,21 @@ PlasmoidItem {
             text: "Open Sahib"
             icon.name: "window-new"
             onTriggered: root.openSahib()
+        },
+        PlasmaCore.Action {
+            text: "Morning adhkar"
+            icon.name: "weather-clear"
+            onTriggered: root.openFloat("adhkar:sabah")
+        },
+        PlasmaCore.Action {
+            text: "Evening adhkar"
+            icon.name: "weather-clear-night"
+            onTriggered: root.openFloat("adhkar:masaa")
+        },
+        PlasmaCore.Action {
+            text: "Tasbih"
+            icon.name: "view-refresh"
+            onTriggered: root.openFloat("tasbih")
         }
     ]
 
@@ -97,7 +116,9 @@ PlasmoidItem {
         Layout.preferredHeight: root.vertical ? view.implicitHeight : -1
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
         hoverEnabled: true
-        onClicked: mouse => {
+        // On press, not click: a click whose pointer moves a little before release (or a light tap
+        // on a touchpad) was lost, so the widget felt like it needed a harder click.
+        onPressed: mouse => {
             if (mouse.button === Qt.MiddleButton)
                 root.openSahib()
             else
@@ -231,6 +252,28 @@ PlasmoidItem {
             from: 0
             to: Math.max(1, root.snap && root.snap.adhkar ? root.snap.adhkar.evening.total : 1)
             value: root.snap && root.snap.adhkar ? root.snap.adhkar.evening.done : 0
+        }
+
+        RowLayout {
+            visible: !!root.snap && root.current.state !== "offline"
+            Layout.fillWidth: true
+            PlasmaComponents.Button {
+                text: "Morning"
+                icon.name: "weather-clear"
+                Layout.fillWidth: true
+                onClicked: root.openFloat("adhkar:sabah")
+            }
+            PlasmaComponents.Button {
+                text: "Evening"
+                icon.name: "weather-clear-night"
+                Layout.fillWidth: true
+                onClicked: root.openFloat("adhkar:masaa")
+            }
+            PlasmaComponents.Button {
+                text: "Tasbih"
+                Layout.fillWidth: true
+                onClicked: root.openFloat("tasbih")
+            }
         }
 
         RowLayout {

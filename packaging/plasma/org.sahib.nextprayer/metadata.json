@@ -5,7 +5,7 @@
         "Name": "Sahib Next Prayer",
         "Name[ar]": "صاحب · الصلاة القادمة",
         "Description": "Next prayer and countdown from the Sahib desktop app",
-        "Icon": "preferences-system-time",
+        "Icon": "sahib",
         "Authors": [
             {
                 "Name": "Sahib contributors"
@@ -13,7 +13,7 @@
         ],
         "License": "MIT",
         "Category": "Date and Time",
-        "Version": "0.2.0",
+        "Version": "0.3.0",
         "Website": "https://github.com/Nobodyssssy/sahib"
     },
     "X-Plasma-API-Minimum-Version": "6.0"
