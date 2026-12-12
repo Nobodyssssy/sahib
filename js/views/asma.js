@@ -111,13 +111,19 @@ function renderAsmaGrid(){
   }
 }
 
+/* Filter chips: pressing the active chip again clears the filter. */
+function setAsmaFilter(f){
+  _asmaFilter = (_asmaFilter === f) ? 'all' : f;
+  renderAsmaGrid();
+}
+
 function asmaCardHTML(n){
   const isMemo = isMemorized(n.id);
   const display = n.ar;
   const sub = _asmaLang === 'ar' ? n.tafsirAr : n.meaningEn;
 
   return `<div class="asma-card ${isMemo?'memo':''}" onclick="openAsmaDetail(${n.id})">
-    <div class="asma-card-num">${n.id}</div>
+    <div class="asma-card-num">${n.no}</div>
     <div class="asma-card-ar" lang="ar" dir="rtl" data-no-i18n>${display}</div>
     <div class="asma-card-translit" dir="ltr" data-no-i18n>${esc(n.transliteration)}</div>
     <div class="asma-card-sub">${esc(sub)}</div>
@@ -261,7 +267,7 @@ function renderAsmaDetail(n, lang){
   const ar = lang === 'ar';
 
   $('asma-detail-title').innerHTML = `
-    <span class="asma-detail-title-main">${ar ? n.ar : n.transliteration} <span class="asma-detail-id">#${n.id}</span></span>
+    <span class="asma-detail-title-main">${ar ? n.ar : n.transliteration} <span class="asma-detail-id">#${n.no}</span></span>
     <span class="asma-detail-lang-toggle">
       <button type="button" class="quote-lang-btn ${ar?'on':''}" onclick="setAsmaLang('ar')">عربي</button>
       <button type="button" class="quote-lang-btn ${!ar?'on':''}" onclick="setAsmaLang('en')">EN</button>
@@ -282,9 +288,9 @@ function renderAsmaDetail(n, lang){
       <div class="asma-detail-ar">${n.ar}</div>
       <div class="asma-detail-translit" dir="ltr">${esc(n.transliteration)}</div>
       <div class="asma-detail-meaning" dir="ltr">${esc((_asmaLang==='ar')?n.tafsirAr:n.meaningEn)}</div>
-      <button type="button" id="asma-audio-btn" class="asma-audio-btn" data-asma-id="${n.id}" onclick="toggleAsmaAudio(${n.id})" aria-label="${ar ? 'استمع' : 'Play audio'}">
+      ${n.noAudio ? '' : `<button type="button" id="asma-audio-btn" class="asma-audio-btn" data-asma-id="${n.id}" onclick="toggleAsmaAudio(${n.id})" aria-label="${ar ? 'استمع' : 'Play audio'}">
         ${icon('play', 16)} <span>${ar ? 'استمع' : 'Play'}</span>
-      </button>
+      </button>`}
     </div>
 
     ${tafsir ? `
@@ -402,18 +408,16 @@ async function startFlashcards(){
   await loadMemorized();
 
   const c = asmaSrsCounts();
-  if(c.due + c.fresh > 0){
-    _flashMode = 'due';
-    launchFlashDeck();
-    return;
-  }
   if(getMemorizedCount() === 0){
-    _flashMode = 'all';
+    /* Nothing learned yet: go straight to today's deck (or all names). */
+    _flashMode = (c.due + c.fresh > 0) ? 'due' : 'all';
     _flashDirection = 'meaning-to-name';
     launchFlashDeck();
     return;
   }
-  _flashMode = 'memorized';
+  /* Something is learned: let the user choose between today's deck, revising the memorised
+     names, or the rest. Default to revising when nothing is due. */
+  _flashMode = (c.due > 0) ? 'due' : 'memorized';
   showFlashPicker();
 }
 

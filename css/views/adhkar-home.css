@@ -66,3 +66,21 @@
 
 /* The old page header only carried a title and two icons; keep the icons, drop its height. */
 #view-cats > .page-header { display: none !important; }
+
+/* Narrow layouts: the fixed 262px/216px side columns squeezed the feature
+   column to a sliver on phones (one word per line). Stack instead. */
+@media (max-width: 860px) {
+  .adk-now { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .adk-today { border-inline-start: 0; border-block-start: 1px solid var(--d2-rule); padding-inline-start: 0; padding-block-start: 16px; }
+}
+@media (max-width: 720px) {
+  .adk-lib { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .adk-contents { flex-direction: row; overflow-x: auto; border-inline-end: 0; border-block-end: 1px solid var(--d2-rule); padding-inline-end: 0; padding-block-end: 8px; scrollbar-width: none; }
+  .adk-contents::-webkit-scrollbar { display: none; }
+  .adk-group { flex: 0 0 auto; width: auto; border-inline-start: 0; border-block-end: 2px solid transparent; padding: 8px 10px; }
+  .adk-group[aria-pressed="true"] { border-block-end-color: var(--d2-accent); }
+  .adk-feature-ar { font-size: 34px; }
+  .adk-cat-ar { font-size: 24px; }
+  .adk-actions { flex-wrap: wrap; }
+  .adk-lib-head { flex-wrap: wrap; gap: 8px 14px; }
+}

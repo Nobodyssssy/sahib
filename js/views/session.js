@@ -109,7 +109,7 @@ function renderSessionStep(){
       <div class="session-prog-bar">
         <div class="session-prog-fill ${isDone?'done-fill':''}" id="sess-pfill" style="width:${pct}%"></div>
       </div>
-      <div class="session-key-hint">Space: count${isDone ? ' / next' : ''} · Backspace: undo · ← →: previous / next</div>
+      <div class="session-key-hint">Space or ↑: count${isDone ? ' / next' : ''} · ↓ or Backspace: undo · ← →: previous / next</div>
     </aside>`;
 
   setTimeout(() => {
@@ -257,20 +257,24 @@ function _closeSessionFromHistory(){
 
 
 /* Desktop keys: Space counts (and moves on once the dhikr is complete), Backspace undoes one,
-   arrows / PageUp / PageDown move between adkar (arrows follow the reading direction). */
+   ←/→ and PageUp/PageDown move between adkar, ↑ counts one, ↓ undoes one. */
 document.addEventListener('keydown', event => {
   if(!$('session-overlay')?.classList.contains('open')) return;
   if(event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.target.closest?.('input,textarea,select,[contenteditable]')) return;
   if(event.key === ' ' && event.target.closest?.('button')) return;
   if(sessIdx >= sessItems.length) return;
-  const rtl = document.documentElement.dir === 'rtl';
-  const nextKey = rtl ? 'ArrowLeft' : 'ArrowRight', prevKey = rtl ? 'ArrowRight' : 'ArrowLeft';
+  /* Fixed arrows (not mirrored for RTL): Right next, Left previous, Up +1, Down -1. */
+  const nextKey = 'ArrowRight', prevKey = 'ArrowLeft';
   if(event.key === ' '){
     event.preventDefault();
     const item = sessItems[sessIdx];
     if((counters[ctrKey(item)] || 0) >= item.repeat) sessionNext();
     else sessionTap(item.id, item.repeat);
-  } else if(event.key === 'Backspace'){
+  } else if(event.key === 'ArrowUp'){
+    event.preventDefault();
+    const item = sessItems[sessIdx];
+    if((counters[ctrKey(item)] || 0) < item.repeat) sessionTap(item.id, item.repeat);
+  } else if(event.key === 'Backspace' || event.key === 'ArrowDown'){
     event.preventDefault(); sessionUndo();
   } else if(event.key === 'PageDown' || event.key === nextKey){
     event.preventDefault(); sessionNext();

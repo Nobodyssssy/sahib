@@ -119,6 +119,12 @@ desktop.ini
 !assets/asma-audio/index.json
 # Private audio imports — not licensed for public redistribution
 .local-audio/
+# Self-hosted Quran recitation library (tools/download-quran-audio.mjs) —
+# gigabytes of third-party audio; never commit (GitHub rejects >100MB files)
+/audio-library/
+# Self-hosted books mirror (tools/download-books.mjs) + R2 credentials
+/books-library/
+.rclone-sahib.conf
 
 # Historical design work retained locally, excluded from release source
 /sahib-redesign-reference/

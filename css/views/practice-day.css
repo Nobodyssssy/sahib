@@ -8,6 +8,10 @@
 .pr-num { font-family: var(--font-label, Inter, 'Segoe UI', sans-serif); font-variant-numeric: tabular-nums; }
 
 .pr-head { background: none !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; min-height: 0 !important; display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; flex-wrap: wrap; padding-block-start: 12px; }
+/* .practice-page is a column flex container (design.css) and .pr-head has
+   min-height:0, so the header could shrink below its content and overlap
+   the tab row. Never shrink page blocks below their content height. */
+.pr-page > * { flex-shrink: 0; }
 .pr-date { font-family: var(--font-display, Amiri, Georgia, serif); font-size: 34px; font-weight: 400; line-height: 1.4; }
 .pr-subdate { display: flex; flex-wrap: wrap; gap: 4px 0; margin-block-start: 4px; color: var(--d2-muted); font-size: 15px; }
 .pr-subdate span + span::before { content: '·'; padding-inline: 10px; }
@@ -100,3 +104,16 @@ html[dir="rtl"] .pr-check[aria-checked="true"] span::after { border-inline-start
   .pr-date { font-size: 30px; }
 }
 @media (prefers-reduced-motion: reduce) { .pr-page * { transition: none !important; animation: none !important; } }
+
+/* Phones: the 240px margin column and nowrap tab row overflowed 390px. */
+@media (max-width: 720px) {
+  .pr-layout { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+  .pr-margin { border-inline-start: 0; padding-inline-start: 0; border-block-start: 1px solid var(--d2-rule); padding-block-start: 20px; }
+  .pr-date { font-size: 27px; }
+  .pr-tabs { overflow-x: auto; gap: 18px; scrollbar-width: none; }
+  .pr-tabs::-webkit-scrollbar { display: none; }
+  .pr-tabs button { flex: 0 0 auto; }
+  .pr-slot { grid-template-columns: 64px minmax(0, 1fr); gap: 12px; }
+  .pr-marker span { width: 64px; }
+  .pr-actions { flex-wrap: wrap; }
+}

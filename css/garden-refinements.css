@@ -140,6 +140,31 @@ html[data-sidebar-collapsed="true"] body .sidebar-brand .sahib-mark-compact{disp
   .library-table tr:focus-within,.library-table tbody tr:hover{background:var(--surface)}
 }
 
+/* Narrow library: the desktop block above is min-width:1024px only, which
+   left phones/tablets with unstyled UA buttons and a squeezed workspace. */
+@media(max-width:1023px){
+  .library-toolbar{position:relative;z-index:2;row-gap:10px}
+  .library-filters{position:relative;z-index:1;margin-block-start:14px}
+  .library-toolbar,.library-filters,.library-view-toggle{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .library-toolbar h1{margin:0;font:600 28px var(--font-display);color:var(--text)}
+  .library-toolbar>span{color:var(--text3)}
+  .library-desktop button,.library-desktop select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:9px 12px;min-height:44px}
+  .library-desktop button[aria-pressed=true]{background:var(--accent);color:var(--color-on-accent,var(--bg))}
+  .library-filters{margin-block:16px}.library-filters .fi{flex:1;min-width:150px}
+  .library-workspace{display:flex;flex-direction:column;gap:14px}
+  .library-folders{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+  .library-folders::-webkit-scrollbar{display:none}
+  .library-folders button{flex:0 0 auto}
+  .library-results{min-width:0;overflow-x:auto}
+  .library-table{border-collapse:collapse;text-align:start;font-size:14px;min-width:560px}
+  .library-table th,.library-table td{text-align:start;padding:12px 10px;border-bottom:1px solid var(--border)}
+  .library-table th{color:var(--text3);font-weight:500}
+  .library-table td button{border:0;background:none;text-align:start;padding:0;line-height:1.7;min-height:0}
+}
+@media(max-width:820px){
+  #view-books .books-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px}
+}
+
 .garden-greeting-secondary{font:16px/1.8 var(--font-ui);color:inherit;margin-block:8px}
 .asma-card-translit{font:14px/1.5 var(--font-ui);color:var(--text2);margin-block:8px}
 html[data-theme=sahib][data-mode=dark]{--accent-peach:#ffb38a}

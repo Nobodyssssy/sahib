@@ -1,5 +1,7 @@
-/* HEADER */
-header{
+/* HEADER — scoped to the app topbar: bare `header` also hit .lx-bar,
+   .pr-head and .library-toolbar (<header> elements), imposing the
+   topbar's height/min-height on them. */
+header.topbar{
   position:sticky;top:0;z-index:100;background:var(--surface);
   border-bottom:1px solid var(--border);padding:0 20px;
   display:flex;align-items:center;justify-content:space-between;height:60px;
@@ -114,7 +116,7 @@ header{
    Header redesign — 3-column layout with centered date
    ═══════════════════════════════════════════════════════════ */
 
-header{
+header.topbar{
   display:flex;
   align-items:center;
   justify-content:space-between;
@@ -259,7 +261,7 @@ header{
    Mobile adjustments
    ═══════════════════════════════════════════════════════════ */
 @media(max-width:480px){
-  header{padding:8px 12px;gap:8px;min-height:auto;}
+  header.topbar{padding:8px 12px;gap:8px;min-height:auto;}
     /* hide Gregorian on small screens */
   .header-left{gap:4px;}
   .icon-btn{width:34px;height:34px;font-size:14px;}

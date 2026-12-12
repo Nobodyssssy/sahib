@@ -12,7 +12,16 @@
   const ic = (name, size = 16) => typeof icon === 'function' ? icon(name, size) : '';
   const e = s => typeof esc === 'function' ? esc(s) : String(s ?? '');
   const hm = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  let tick = null, schedule = null;
+  let tick = null, schedule = null, homeFilter = 'all';
+  function applyHomeFilter(){
+    document.querySelectorAll('#lx-home-rows .lx-row').forEach(r => { r.hidden = homeFilter !== 'all' && r.dataset.g !== homeFilter; });
+  }
+  window.lxHomeFilter = g => {
+    homeFilter = g;
+    document.querySelectorAll('.lx-home-chips .lx-chip').forEach(c => { const on = c.getAttribute('onclick').includes(`'${g}'`); c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
+    applyHomeFilter();
+  };
+  window.lxHomeTasbih = async () => { await _loadTasbihState(); await tasbihPlus(); render(); };
 
   async function prayerData(){
     try {
@@ -80,59 +89,111 @@
     let reading = '';
     try { if (typeof renderHomeQuotePreviewHTML === 'function') reading = renderHomeQuotePreviewHTML(); } catch {}
 
-    const nextBlock = schedule && schedule.next ? `
+    const mmss = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+    const timing = name => p.today?.timings?.[name] ? String(p.today.timings[name]).slice(0, 5) : '';
+
+    /* Next prayer, strip with sunrise / the prayer after / sunset, and the day line. */
+    let nextBlock;
+    if (schedule && schedule.next) {
+      const order = p.times.map(x => x.name), after = order[(order.indexOf(schedule.next.name) + 1) % order.length];
+      const afterT = p.times.find(x => x.name === after);
+      nextBlock = `
       <div class="lx-next-top">
-        <div><div class="lx-eyebrow">${t('Next prayer', 'الصلاة القادمة')}</div>
-          <div class="lx-next-name">${e(ar() ? NAMES[schedule.next.name] : schedule.next.name)} <span>${hm(schedule.next.date)}</span></div></div>
-        <div class="lx-next-cd"><div class="lx-eyebrow">${t('in', 'بعد')}</div><output id="lx-countdown" dir="ltr">—</output></div>
+        <div><div class="lx-next-name">${e(ar() ? NAMES[schedule.next.name] : schedule.next.name)} <span>${hm(schedule.next.date)}</span></div>
+          <div class="lx-muted"><output id="lx-countdown" dir="ltr">—</output> ${t('remaining', 'متبقٍ')}</div></div>
       </div>
-      <div class="lx-dayline" id="lx-dayline" aria-hidden="true"></div>`
-      : `<div class="lx-empty"><b>${t('Set your location', 'حدّد موقعك')}</b><span>${t('Prayer times are calculated on this computer from your city or coordinates.', 'تُحسب مواقيت الصلاة على هذا الجهاز من مدينتك أو إحداثياتك.')}</span><div class="lx-actions"><button class="lx-btn lx-pri" onclick="openLocationPicker()">${t('Choose location', 'اختر الموقع')}</button><button class="lx-btn" onclick="openSettings('prayer')">${t('Prayer settings', 'إعدادات الصلاة')}</button></div></div>`;
+      <div class="lx-strip">
+        <span>${ic('sunrise', 15)} ${t('Sunrise', 'الشروق')} <b>${timing('Sunrise')}</b></span>
+        <span>${ic('clock', 15)} ${t('Then', 'ثم')} ${e(ar() ? NAMES[after] : after)} <b>${afterT ? hm(afterT.date) : ''}</b></span>
+        <span>${ic('sunset', 15)} ${t('Maghrib', 'المغرب')} <b>${timing('Maghrib')}</b></span>
+      </div>
+      <div class="lx-eyebrow">${t('Day timeline', 'خط اليوم')}</div>
+      <div class="lx-dayline" id="lx-dayline" aria-hidden="true"></div>`;
+    } else {
+      nextBlock = `<div class="lx-empty"><b>${t('Set your location', 'حدّد موقعك')}</b><span>${t('Prayer times are calculated on this computer from your city or coordinates.', 'تُحسب مواقيت الصلاة على هذا الجهاز من مدينتك أو إحداثياتك.')}</span><div class="lx-actions"><button class="lx-btn lx-pri" onclick="openLocationPicker()">${t('Choose location', 'اختر الموقع')}</button><button class="lx-btn" onclick="openSettings('prayer')">${t('Prayer settings', 'إعدادات الصلاة')}</button></div></div>`;
+    }
 
-    const list = p.times ? p.times.map(x => {
-      const past = x.date <= now, isNext = schedule?.next && !schedule.next.tomorrow && schedule.next.name === x.name;
-      return `<div class="lx-prow${isNext ? ' is-next' : past ? ' is-past' : ''}">${ic(ICONS[x.name], 16)}<span>${e(ar() ? NAMES[x.name] : x.name)}</span><time>${hm(x.date)}</time></div>`;
-    }).join('') : `<p class="lx-muted">${t('No times yet.', 'لا مواقيت بعد.')}</p>`;
+    /* Night thirds from the prayer day cycle. */
+    let night = '';
+    try {
+      const cycle = p.today && p.next && typeof _computeDailyCycle === 'function' ? _computeDailyCycle(p.today, p.next) : null;
+      if (cycle) {
+        const at = key => cycle.boundaries.find(x => x.key === key)?.time;
+        const nowM = now.getHours() * 60 + now.getMinutes(), inRange = (a, z) => (nowM >= a && nowM < z) || (nowM + 1440 >= a && nowM + 1440 < z);
+        const mg = at('maghrib'), t1 = at('t1_3'), mid = at('midnight'), t2 = at('t2_3'), faj = at('fajr');
+        night = `<section class="lx-panel lx-night" aria-label="${t('Night thirds', 'أثلاث الليل')}">
+          <div class="lx-list-head"><h2>${t('Night thirds and voluntary times', 'أثلاث الليل وأوقات النوافل')}</h2></div>
+          <div class="lx-night-grid">
+            <div class="${inRange(mg, t1) ? 'on' : ''}"><span>${t('First third', 'الثلث الأول')}</span><b>${mmss(mg)} – ${mmss(t1)}</b></div>
+            <div class="${inRange(mid - 30, mid + 30) ? 'on' : ''}"><span>${t('Midnight', 'منتصف الليل')}</span><b>${mmss(mid)}</b></div>
+            <div class="${inRange(t2, faj) ? 'on' : ''}"><span>${t('Last third', 'الثلث الأخير')}</span><b>${mmss(t2)} – ${mmss(faj)}</b><em>${t('Tahajjud window', 'وقت التهجد')}</em></div>
+          </div></section>`;
+      }
+    } catch (err) { console.warn('[linux-home] night', err); }
 
+    /* Practice rows, with a filter. */
     const eveningOpen = now.getHours() >= 12;
+    const morningDone = morning.total && morning.done >= morning.total, eveningDone = evening.total && evening.done >= evening.total;
+    const tasbihDone = tasbih && tasbih.count >= tasbih.target;
+    const due = (practice?.due || []).slice(0, 3);
+    const completedCount = (morningDone ? 1 : 0) + (eveningDone ? 1 : 0) + (tasbihDone ? 1 : 0) + pDone;
+    const totalCount = 3 + pTotal;
+    const row = (g, ...a) => practiceRow(...a).replace('class="lx-row"', `class="lx-row" data-g="${g}"`);
+    const rows = [
+      row('morning', 'sunrise', t('Morning adhkar', 'أذكار الصباح'), `${morning.done} / ${morning.total}${timing('Fajr') ? ' · ' + timing('Fajr') + ' – ' + timing('Sunrise') : ''}`, morning.total ? morning.done / morning.total * 100 : 0,
+        morningDone ? `<span class="lx-ok">✓ ${t('Completed', 'مكتمل')}</span><button class="lx-btn" onclick="startSessionFromCategory('sabah',event)">${t('Again', 'مرة أخرى')}</button>${floatBtn('adhkar:sabah')}`
+          : `<button class="lx-btn${eveningOpen ? '' : ' lx-pri'}" onclick="startSessionFromCategory('sabah',event)">${t('Start', 'ابدأ')}</button>${floatBtn('adhkar:sabah')}`),
+      row('evening', 'moon', t('Evening adhkar', 'أذكار المساء'), `${evening.done} / ${evening.total}${eveningOpen ? '' : ' · ' + t('from Asr', 'من العصر')}`, evening.total ? evening.done / evening.total * 100 : 0,
+        eveningDone ? `<span class="lx-ok">✓ ${t('Completed', 'مكتمل')}</span><button class="lx-btn" onclick="startSessionFromCategory('masaa',event)">${t('Again', 'مرة أخرى')}</button>${floatBtn('adhkar:masaa')}`
+          : `<button class="lx-btn${eveningOpen ? ' lx-pri' : ''}" onclick="startSessionFromCategory('masaa',event)">${t('Start', 'ابدأ')}</button>${floatBtn('adhkar:masaa')}`),
+      ...due.map(d => row('daily', 'practice', e(d.practice.title), e(d.status === 'overdue' ? t('Overdue', 'متأخر') : t('Due today', 'مستحق اليوم')), null, `<button class="lx-btn" onclick="openPracticeView('today')">${t('Open', 'فتح')}</button>`)),
+      !due.length && !pTotal ? row('daily', 'practice', t('Daily practice', 'الورد اليومي'), t('Choose your routines', 'اختر أورادك'), null, `<button class="lx-btn" onclick="openPracticeView('today')">${t('Set up', 'إعداد')}</button>`) : '',
+      row('daily', 'beads', t('Daily tasbih', 'التسبيح اليومي'), tasbih ? `${tasbih.count} / ${tasbih.target}` : t('A moment of dhikr', 'لحظة ذكر'), tasbih ? Math.min(100, tasbih.count / Math.max(1, tasbih.target) * 100) : null,
+        `<button class="lx-btn" onclick="lxHomeTasbih()">+1</button><button class="lx-btn" onclick="openTasbihView()">${t('Open counter', 'فتح العدّاد')}</button>${floatBtn('tasbih')}`),
+    ].join('');
+    const chip = (g, label) => `<button type="button" class="lx-chip ${homeFilter === g ? 'on' : ''}" aria-pressed="${homeFilter === g}" onclick="lxHomeFilter('${g}')">${label}</button>`;
+
+    const ringC = 2 * Math.PI * 34, ringP = tasbih ? Math.min(1, tasbih.count / Math.max(1, tasbih.target)) : 0;
     host.innerHTML = `
     <main class="lx-home" dir="${ar() ? 'rtl' : 'ltr'}">
       <header class="lx-head">
-        <h1>${t('Today', 'اليوم')}</h1><span class="lx-muted">${e(dateLine)} · <bdi>${e(hijriLine)}</bdi></span>
+        <h1>${t('Home', 'الرئيسية')}</h1><span class="lx-muted">${e(dateLine)} · <bdi>${e(hijriLine)}</bdi></span>
         <span class="lx-grow"></span>
         <button class="lx-btn lx-ghost" onclick="openLocationPicker()">${ic('map-pin', 15)}${e(locLabel)}</button>
       </header>
-      <div class="lx-grid lx-grid-next">
-        <section class="lx-panel lx-next" aria-label="${t('Next prayer', 'الصلاة القادمة')}">${nextBlock}</section>
-        <section class="lx-panel lx-plist" aria-label="${t('Prayer times', 'مواقيت الصلاة')}">${list}
-          <button class="lx-link" onclick="openPrayerView()">${t('Timetable and day rhythm', 'الجدول وإيقاع اليوم')} ${ic('chevron-right', 13)}</button></section>
-      </div>
-      <div class="lx-grid lx-grid-two">
-        <section class="lx-panel lx-list">
-          <div class="lx-list-head"><h2>${t('Practice today', 'ورد اليوم')}</h2><span class="lx-muted">${morning.done >= morning.total && morning.total ? '✓ ' : ''}${t('Morning', 'الصباح')} · ${evening.done >= evening.total && evening.total ? '✓ ' : ''}${t('Evening', 'المساء')}</span></div>
-          ${practiceRow('sunrise', t('Morning adhkar', 'أذكار الصباح'), `${morning.done} / ${morning.total}`, morning.total ? morning.done / morning.total * 100 : 0,
-            `<button class="lx-btn${eveningOpen ? '' : ' lx-pri'}" onclick="startSessionFromCategory('sabah',event)">${t('Start', 'ابدأ')}</button>${floatBtn('adhkar:sabah')}`)}
-          ${practiceRow('moon', t('Evening adhkar', 'أذكار المساء'), `${evening.done} / ${evening.total}${eveningOpen ? '' : ' · ' + t('from Asr', 'من العصر')}`, evening.total ? evening.done / evening.total * 100 : 0,
-            `<button class="lx-btn${eveningOpen ? ' lx-pri' : ''}" onclick="startSessionFromCategory('masaa',event)">${t('Start', 'ابدأ')}</button>${floatBtn('adhkar:masaa')}`)}
-          ${practiceRow('practice', t('Daily practice', 'الورد اليومي'), pTotal ? `${pDone} / ${pTotal}` : t('Choose your routines', 'اختر أورادك'), pTotal ? pDone / pTotal * 100 : null,
-            `<button class="lx-btn" onclick="openPracticeView('today')">${pTotal ? t('Open', 'فتح') : t('Set up', 'إعداد')}</button>`)}
-          ${practiceRow('beads', t('Tasbih', 'التسبيح'), tasbih ? `${tasbih.count} / ${tasbih.target}` : t('A moment of dhikr', 'لحظة ذكر'), tasbih ? Math.min(100, tasbih.count / Math.max(1, tasbih.target) * 100) : null,
-            `<button class="lx-btn" onclick="openTasbihView()">${t('Open', 'فتح')}</button>${floatBtn('tasbih')}`)}
-        </section>
-        <section class="lx-panel lx-list">
-          <div class="lx-list-head"><h2>${t('Coming up', 'قريباً')}</h2></div>
-          ${events.map(({ ev, date, inDays }) => practiceRow(typeof EVENT_ICONS !== 'undefined' ? (EVENT_ICONS[ev.type] || 'calendar') : 'calendar',
-            e(ar() ? ev.nameAr : (ev.nameEn || ev.nameAr)),
-            inDays === 0 ? t('Today', 'اليوم') : inDays === 1 ? t('Tomorrow', 'غداً') : e(date.toLocaleDateString(uiLocale, { weekday: 'long', day: 'numeric', month: 'short' })),
-            null, `<button class="lx-btn" onclick="openHijriEvent('${e(ev.id)}')">${t('Details', 'التفاصيل')}</button>`)).join('')
-            || practiceRow('calendar', t('Hijri calendar', 'التقويم الهجري'), e(hijriLine), null, `<button class="lx-btn" onclick="openHijriView()">${t('Open', 'فتح')}</button>`)}
-          ${names ? practiceRow('sparkles', t('99 Names', 'الأسماء الحسنى'),
-            names.due ? t(`${names.due} to revise today · ${names.fresh} new`, `${names.due} للمراجعة اليوم · ${names.fresh} جديدة`) : t(`${names.fresh} new names ready`, `${names.fresh} أسماء جديدة`), null,
-            `<button class="lx-btn${names.due ? ' lx-pri' : ''}" onclick="openAsmaView().then(()=>typeof startFlashcards==='function'&&startFlashcards())">${names.due ? t('Revise', 'راجع') : t('Learn', 'تعلّم')}</button>`) : ''}
-          ${reading ? `<div class="lx-reading">${reading}</div>` : ''}
-        </section>
+      <div class="lx-hgrid">
+        <div class="lx-col">
+          <section class="lx-panel lx-next" aria-label="${t('Next prayer', 'الصلاة القادمة')}">
+            <div class="lx-list-head"><h2>${t('Next prayer and focus', 'الصلاة القادمة')}</h2></div>${nextBlock}</section>
+          <section class="lx-panel lx-list" aria-label="${t('Practice today', 'ورد اليوم')}">
+            <div class="lx-list-head"><h2>${t("Today's practice", 'ورد اليوم')}</h2><span class="lx-muted">${completedCount} ${t('of', 'من')} ${totalCount} ${t('completed', 'مكتمل')}</span></div>
+            <div class="lx-chips lx-home-chips" role="group" aria-label="${t('Filter', 'تصفية')}">${chip('all', t('All', 'الكل'))}${chip('morning', t('Morning', 'الصباح'))}${chip('evening', t('Evening', 'المساء'))}${chip('daily', t('Daily', 'يومي'))}<span class="lx-grow"></span><button type="button" class="lx-btn" onclick="openPracticeView('today')">+ ${t('Add practice', 'إضافة ورد')}</button></div>
+            <div id="lx-home-rows">${rows}</div>
+          </section>
+        </div>
+        <div class="lx-col">
+          ${night}
+          <section class="lx-panel lx-list">
+            <div class="lx-list-head"><h2>${t('Coming up', 'قريباً')}</h2></div>
+            ${events.map(({ ev, date, inDays }) => practiceRow(typeof EVENT_ICONS !== 'undefined' ? (EVENT_ICONS[ev.type] || 'calendar') : 'calendar',
+              e(ar() ? ev.nameAr : (ev.nameEn || ev.nameAr)),
+              inDays === 0 ? t('Today', 'اليوم') : inDays === 1 ? t('Tomorrow', 'غداً') : e(date.toLocaleDateString(uiLocale, { weekday: 'long', day: 'numeric', month: 'short' })),
+              null, `<button class="lx-btn" onclick="openHijriEvent('${e(ev.id)}')">${t('Details', 'التفاصيل')}</button>`)).join('')
+              || practiceRow('calendar', t('Hijri calendar', 'التقويم الهجري'), e(hijriLine), null, `<button class="lx-btn" onclick="openHijriView()">${t('Open', 'فتح')}</button>`)}
+            ${names ? practiceRow('sparkles', t('99 Names', 'الأسماء الحسنى'),
+              names.due ? t(`${names.due} to revise today · ${names.fresh} new`, `${names.due} للمراجعة اليوم · ${names.fresh} جديدة`) : t(`${names.fresh} new names ready`, `${names.fresh} أسماء جديدة`), null,
+              `<button class="lx-btn${names.due ? ' lx-pri' : ''}" onclick="openAsmaView().then(()=>typeof startFlashcards==='function'&&startFlashcards())">${names.due ? t('Revise', 'راجع') : t('Learn', 'تعلّم')}</button>`) : ''}
+          </section>
+          <div class="lx-duo">
+            <section class="lx-panel lx-reflect"><div class="lx-list-head"><h2>${t('Daily reflection', 'تأمل اليوم')}</h2></div>${reading ? `<div class="lx-reading">${reading}</div>` : `<p class="lx-muted lx-pad">${t('No reflection today.', 'لا تأمل اليوم.')}</p>`}</section>
+            <section class="lx-panel lx-mini"><div class="lx-list-head"><h2>${t('Mini tasbih', 'تسبيح مصغّر')}</h2></div>
+              <button type="button" class="lx-mini-ring" onclick="lxHomeTasbih()" aria-label="${t('Count one', 'عدّ واحدة')}"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="34" class="bg"/><circle cx="40" cy="40" r="34" class="fg" stroke-dasharray="${ringC.toFixed(1)}" stroke-dashoffset="${(ringC * (1 - ringP)).toFixed(1)}" transform="rotate(-90 40 40)"/></svg><b>${tasbih ? tasbih.count : 0}</b></button>
+              <div class="lx-muted lx-mini-sub">${tasbih ? '/ ' + tasbih.target : ''} · +1</div></section>
+          </div>
+        </div>
       </div>
     </main>`;
+    applyHomeFilter();
     if (typeof injectHeaderIcons === 'function') setTimeout(() => injectHeaderIcons(), 0);
     paintDayline(p.times, now);
     clearInterval(tick);
@@ -172,7 +233,7 @@
       const result = original.apply(this, arguments);
       if (typeof _prayerTab !== 'undefined' && _prayerTab !== 'today') return result;
       const body = document.getElementById('prayer-body');
-      if (!body || typeof _computeDailyCycle !== 'function') return result;
+      if (!body || typeof _computeDailyCycle !== 'function' || body.querySelector('.lxp')) return result;
       const request = ++rhythmRequest;
       (async () => {
         try {

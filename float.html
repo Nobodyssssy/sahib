@@ -22,21 +22,37 @@
   .wc:hover { background:color-mix(in srgb, var(--text) 10%, transparent); color:var(--text); }
   .wc.close:hover { background:#e5484d; color:#fff; }
   .wc[aria-pressed="true"] { color:var(--accent); }
+  .wc.armed { color:var(--accent); background:color-mix(in srgb, var(--accent) 16%, transparent); }
   .wc svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
   main { flex:1; min-height:0; display:flex; flex-direction:column; gap:10px; padding:10px 12px 12px; }
-  #dhikr { flex:1; min-height:0; overflow:auto; text-align:center; font:26px/1.9 Amiri, serif; display:flex; align-items:center; justify-content:center; }
-  #count { align-self:center; width:128px; height:128px; border-radius:50%; border:0; padding:0; position:relative; cursor:pointer; flex:none; touch-action:manipulation;
+  #meta { display:flex; align-items:center; gap:10px; font-size:12px; color:var(--text-muted); font-variant-numeric:tabular-nums; }
+  #meta[hidden] { display:none !important; }
+  #pos { flex:none; min-width:3.6em; white-space:nowrap; }
+  #left { flex:none; min-width:4.8em; text-align:end; white-space:nowrap; }
+  #overall { flex:1; height:5px; border-radius:99px; background:color-mix(in srgb, var(--text) 10%, var(--surface)); overflow:hidden; }
+  #overall i { display:block; height:100%; width:0; background:var(--accent); border-radius:99px; transition:width .2s; }
+  #card { flex:1; min-height:0; background:var(--surface); border:1px solid var(--border); border-radius:12px; display:flex; flex-direction:column; overflow:hidden; }
+  #dhikr { flex:1; min-height:0; overflow:auto; text-align:center; font:30px/1.95 Amiri, serif; display:flex; align-items:center; justify-content:center; padding:10px 14px; }
+  #dhikr > div { margin:auto 0; }
+  #translit { display:none; padding:8px 14px 10px; border-top:1px solid var(--border); font-size:12.5px; line-height:1.6; font-style:italic; color:var(--text-muted); text-align:center; max-height:34%; overflow:auto; }
+  body.tr #translit:not(:empty) { display:block; }
+  body:not(.sr) #source { display:none; }
+  #source { padding:6px 14px 8px; border-top:1px solid var(--border); font-size:11px; line-height:1.45; color:var(--text-muted); text-align:center; max-height:3.2em; overflow:hidden; }
+  #source:empty { display:none; }
+  #count { align-self:center; width:112px; height:112px; border-radius:50%; border:0; padding:0; position:relative; cursor:pointer; flex:none; touch-action:manipulation;
     background:conic-gradient(var(--accent) calc(var(--p, 0) * 1%), color-mix(in srgb, var(--text) 10%, var(--surface)) 0); color:var(--text);
-    font:700 32px var(--font-ui, system-ui); font-variant-numeric:tabular-nums; display:grid; place-items:center; }
-  #count::before { content:""; position:absolute; inset:7px; border-radius:50%; background:var(--surface); transition:background .08s; }
-  #count span { position:relative; }
+    font:700 30px var(--font-ui, system-ui); font-variant-numeric:tabular-nums; display:grid; place-items:center; }
+  #count::before { content:""; position:absolute; inset:6px; border-radius:50%; background:var(--surface); transition:background .08s; }
+  #count span { position:relative; display:flex; flex-direction:column; align-items:center; line-height:1.1; }
+  #count small { font:500 11px var(--font-ui, system-ui); color:var(--text-muted); margin-top:2px; }
   #count.hit::before { background:color-mix(in srgb, var(--accent) 18%, var(--surface)); }
   #count.done { background:var(--accent); }
   #count.done::before { background:var(--accent); }
-  #count.done span { color:var(--surface); }
+  #count.done span, #count.done small { color:var(--surface); }
   footer { display:flex; justify-content:center; gap:6px; flex-wrap:wrap; }
   button { cursor:pointer; }
-  footer button { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:7px; padding:4px 10px; font:inherit; font-size:12px; }
+  footer { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; }
+  footer button { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:7px 10px; font:inherit; font-size:12.5px; }
   footer button:hover { border-color:var(--accent); }
   button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   #keys { display:flex; flex-wrap:wrap; justify-content:center; gap:2px 10px; font-size:11px; color:var(--text-muted); }
@@ -53,27 +69,39 @@
   #colors { display:flex; justify-content:center; gap:6px; flex-wrap:wrap; }
   #colors button { width:18px; height:18px; border-radius:50%; border:2px solid var(--border); padding:0; }
   #colors button[aria-pressed="true"] { border-color:var(--text); }
+  /* The dhikr always wins: js/float.js raises data-lv until it fits, hiding the extras one group at a time. */
+  body[data-lv="1"] #keys, body[data-lv="2"] #keys, body[data-lv="3"] #keys, body[data-lv="4"] #keys { display:none; }
+  body[data-lv="2"] :is(#source, #translit), body[data-lv="3"] :is(#source, #translit), body[data-lv="4"] :is(#source, #translit) { display:none !important; }
+  body[data-lv="3"] :is(#meta, #colors, #choose), body[data-lv="4"] :is(#meta, #colors, #choose) { display:none !important; }
+  body[data-lv="3"] #count, body[data-lv="4"] #count { width:84px; height:84px; font-size:24px; }
+  body[data-lv="3"] #count small, body[data-lv="4"] #count small { display:none; }
+  body[data-lv="3"] main, body[data-lv="4"] main { gap:6px; padding:6px 10px 8px; }
+  body[data-lv="4"] footer { display:none; }
   [hidden] { display:none !important; }
 </style>
 </head>
 <body>
 <header id="bar" data-tauri-drag-region>
   <img src="icons/app-64.png" alt="" data-tauri-drag-region>
+  <button id="reset" class="wc" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 16c1.671 0 3-1.331 3-3s-1.329-3-3-3s-3 1.331-3 3s1.329 3 3 3"/><path fill="currentColor" d="M20.817 11.186a8.9 8.9 0 0 0-1.355-3.219a9 9 0 0 0-2.43-2.43a9 9 0 0 0-3.219-1.355a9 9 0 0 0-1.838-.18V2L8 5l3.975 3V6.002c.484-.002.968.044 1.435.14a7 7 0 0 1 2.502 1.053a7 7 0 0 1 1.892 1.892A6.97 6.97 0 0 1 19 13a7 7 0 0 1-.55 2.725a7 7 0 0 1-.644 1.188a7 7 0 0 1-.858 1.039a7.03 7.03 0 0 1-3.536 1.907a7.1 7.1 0 0 1-2.822 0a7 7 0 0 1-2.503-1.054a7 7 0 0 1-1.89-1.89A7 7 0 0 1 5 13H3a9 9 0 0 0 1.539 5.034a9.1 9.1 0 0 0 2.428 2.428A8.95 8.95 0 0 0 12 22a9 9 0 0 0 1.814-.183a9 9 0 0 0 3.218-1.355a9 9 0 0 0 1.331-1.099a9 9 0 0 0 1.1-1.332A8.95 8.95 0 0 0 21 13a9 9 0 0 0-.183-1.814"/></svg></button>
   <span id="progress" data-tauri-drag-region></span>
+  <button id="tr" class="wc" type="button" aria-pressed="false" hidden><svg viewBox="0 0 24 24"><path d="M4 18 9 6l5 12M6 14h6M16 8h5M18.5 6v2M17 16c2-1 3.500-3 4-6"/></svg></button>
+  <button id="sr" class="wc" type="button" aria-pressed="true" hidden><svg viewBox="0 0 24 24"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM8 8h7M8 12h7"/></svg></button>
+  <button id="expand" class="wc" type="button" hidden><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg></button>
   <button id="pin" class="wc" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 4h6l-1 5 3 3H7l3-3zM12 12v8"/></svg></button>
   <button id="min" class="wc" type="button"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
   <button id="close" class="wc close" type="button"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
 </header>
 <main>
 <div id="choose" hidden><select id="dhikr-pick" dir="rtl" aria-label="Dhikr"></select><select id="target-pick" aria-label="Target"></select></div>
-<div id="dhikr" dir="rtl" lang="ar">…</div>
-<button id="count" type="button" aria-label="Count one"><span>0</span></button>
+<div id="meta" hidden><span id="pos"></span><div id="overall"><i></i></div><span id="left"></span></div>
+<div id="card"><div id="dhikr" dir="rtl" lang="ar"><div>…</div></div><div id="translit" dir="ltr"></div><div id="source" dir="ltr"></div></div>
+<button id="count" type="button" aria-label="Count one"><span><b id="cnum">0</b><small id="cof"></small></span></button>
 <div id="colors" hidden></div>
 <footer>
   <button id="prev" type="button">Previous</button>
   <button id="minus" type="button">−1</button>
   <button id="next" type="button">Next</button>
-  <button id="reset" type="button">Reset</button>
 </footer>
 <div id="keys"></div>
 </main>

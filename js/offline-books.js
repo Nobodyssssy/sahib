@@ -4,7 +4,7 @@
    existing user caches keep the same bucket and URL identities. */
 
 const OFFLINE_BOOKS_CACHE = 'sahib-books';
-const OFFLINE_BOOKS_BASE  = 'https://sahib-proxy.sahib-app.workers.dev/books/';
+const OFFLINE_BOOKS_BASE  = 'https://pub-abbd5acb877f4cfcbff434a5c5093f1b.r2.dev/';
 
 /* Derived from the canonical catalog; cache names and legacy URLs stay stable. */
 const ALL_KNOWN_BOOK_URLS = Object.fromEntries(BOOKS.filter(b=>b.file).map(b=>[b.id,resolveBookPath(b)]));

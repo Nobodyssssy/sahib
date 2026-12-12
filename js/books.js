@@ -8,7 +8,7 @@
    - Reading progress + bookmarks (via store.meta)
    ========================================================================== */
 
-const BOOKS_BASE_PATH = 'https://sahib-proxy.sahib-app.workers.dev/books/';
+const BOOKS_BASE_PATH = 'https://pub-abbd5acb877f4cfcbff434a5c5093f1b.r2.dev/';
 
 /* --- Basic lookups ----------------------------------------------------- */
 

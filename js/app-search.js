@@ -4,7 +4,7 @@ let _appSearchOrigin=null;
 function appSearchRecords(){
   const ar=window.SAHIB_I18N?.language==='ar';
   const out=[],add=(group,title,subtitle,terms,open,id)=>out.push({group,title,subtitle,id,terms:`${title} ${subtitle} ${terms||''}`,open});
-  const sections=[['Home','الرئيسية',goHomeView],['Adhkar','الأذكار',goToAdkarCategories],['Prayer times','مواقيت الصلاة',openPrayerView],['Day rhythm','إيقاع اليوم',()=>{goHomeView();turnHomePrayer(0,1)}],['Daily practice','الورد اليومي',openPracticeView],['Hijri calendar','التقويم الهجري',openHijriView],['99 Names of Allah','أسماء الله الحسنى',openAsmaView],['Library','المكتبة',openBooksView],['Tasbih','التسبيح',openTasbihView],['Reminders','التذكيرات',openPracticeReminders],['Favorites','المفضلة',toggleFavsView]];
+  const sections=[['Home','الرئيسية',goHomeView],['Adhkar','الأذكار',goToAdkarCategories],['Quran','القرآن الكريم',()=>openQuranView()],['Prayer times','مواقيت الصلاة',openPrayerView],['Day rhythm','إيقاع اليوم',()=>{goHomeView();turnHomePrayer(0,1)}],['Daily practice','الورد اليومي',openPracticeView],['Hijri calendar','التقويم الهجري',openHijriView],['99 Names of Allah','أسماء الله الحسنى',openAsmaView],['Library','المكتبة',openBooksView],['Tasbih','التسبيح',openTasbihView],['Reminders','التذكيرات',openPracticeReminders],['Favorites','المفضلة',toggleFavsView]];
   for(const [en,arabic,fn]of sections)add('Pages',ar?arabic:en,'',en+' '+arabic,fn);
   for(const [id,en,arabic]of [['appearance','Appearance','المظهر'],['prayer','Prayer settings','إعدادات الصلاة'],['alerts','Alerts','التنبيهات'],['data','Data and backup','البيانات والنسخ الاحتياطي'],['about','About Sahib','حول صاحب']])add('Settings',ar?arabic:en,'',en+' '+arabic+' '+({appearance:'font typeface theme accent color language خط مظهر لون لغة',prayer:'location calculation method CSV timetable موقع حساب طريقة',alerts:'audio sound adhan notifications volume صوت أذان إشعارات',data:'backup import export restore نسخ احتياطي استيراد تصدير',about:'sources licences privacy مصادر تراخيص خصوصية'}[id]),()=>openSettings(id));
   for(const c of cats)add('Categories',ar?c.ar:c.en,'',c.ar+' '+c.en,()=>openCat(c.key));
@@ -15,6 +15,7 @@ function appSearchRecords(){
   for(const d of data)add('Adhkar',d.situation||d.arabic.slice(0,65),d.arabic.slice(0,100),`${d.arabic} ${d.transliteration} ${d.situation} ${d.hadith} ${d.virtue}`,()=>openDetail(d.id),d.id);
   if(typeof QUOTES!=='undefined')QUOTES.forEach((q,i)=>add('Readings',q.ref,ar?q.tafsirAr:q.tafsirEn,`${q.ar} ${q.tafsirAr} ${q.tafsirEn}`,()=>openAppReading(i)));
   if(typeof HIJRI_EVENTS!=='undefined')for(const ev of HIJRI_EVENTS)add('Calendar events',ar?ev.nameAr:ev.nameEn||ev.nameAr,'',JSON.stringify(ev),()=>openHijriEvent(ev.id));
+  if(window.SAHIB_QURAN_SURAH)for(const s of window.SAHIB_QURAN_SURAH)add('Quran',ar?s.ar:s.en,ar?s.en:s.meaning,`surah ${s.n} ${s.en} ${s.ar} ${s.meaning} سورة قرآن مصحف تلاوة`,()=>openQuranView(s.n));
   return out;
 }
 /* Typo-tolerant match over every record: index of record -> Fuse score (0 best). Cached per language and size.
@@ -52,7 +53,7 @@ function renderAppSearch(){
   const fuzzyOk=i=>fuzzyRank.has(i)&&fuzzyRank.get(i)<=(exactCount?0.12:0.3);
   const matches=records.filter((r,i)=>!query?r.group==='Pages':((r.group==='Adhkar'&&fuzzyIds.has(r.id))||exact(r)||fuzzyOk(i)));
   const rank=r=>{const i=records.indexOf(r);return (norm(r.title).includes(norm(query))?0:exact(r)?1:2)+(fuzzyRank.get(i)??0.5);};
-  const order=['Pages','Settings','Categories','Books','Names','Practices','Readings','Calendar events','Adhkar'];
+  const order=['Pages','Settings','Categories','Books','Quran','Names','Practices','Readings','Calendar events','Adhkar'];
   const groups=order.map(group=>matches.filter(r=>r.group===group).sort((a,b)=>rank(a)-rank(b)));
   // Groups follow their best hit (stable on ties), so an exact name is not buried under fuzzy book titles.
   const best=g=>g.length?rank(g[0]):Infinity;

@@ -5,6 +5,7 @@ Status: **public Windows distribution remains blocked**. The standard build is n
 ## Blocking rights review
 
 - `assets/adhan/nasser-al-qatami.mp3` and `nasser-al-qatami-fajr.mp3`: no redistribution permission has been established. The Fajr recording reserves rights to Sharjah Quran. Awqat Salaat's software MIT license does not grant recording rights. See the pinned provenance and hashes in `assets/adhan/LICENSES.md`.
+- `assets/rhythm/`: seven scene paintings supplied by the owner for the Prayer day rhythm; origin and licence to be recorded before distribution.
 - `assets/asma-audio/`: recording provenance and redistribution clearance still need evidence.
 - `js/vendor/embedpdf/`: complete version-pinned wrapper, PDFium, bundled font and third-party notices must accompany the actual vendored 2.15.1 artifacts. Current upstream licensing cannot simply be substituted for that version. Fuse 7 and Lucide also need complete applicable notices.
 - Illustrated background provenance needs a completed attribution/ownership record before declaring the whole runtime cleared.

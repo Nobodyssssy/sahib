@@ -18,8 +18,10 @@
    PHONE (≤ 480px)
    ══════════════════════════════════════════ */
 @media(max-width:480px){
-  /* Header: compact but tappable */
-  header{
+  /* App topbar only — a bare `header` selector also hit .pr-head and
+     .library-toolbar (<header> elements in Practice/Library), crushing
+     them to 54px on phones. */
+  header.topbar{
     height:54px;
     padding-left:calc(12px + env(safe-area-inset-left));
     padding-right:calc(12px + env(safe-area-inset-right));
@@ -367,5 +369,25 @@
 
 
 
+
+/* ══════════════════════════════════════════════════════════════════
+   NARROW SHELL — below the bottom-nav breakpoint the sidebar must go
+   away and the main column must take the full width. Without this the
+   sidebar (≥170px) + main margin squeezed phone content to ~half
+   width with one-word-per-line wrapping. The Linux desktop adapter
+   (css/linux.css) keeps its own icon-rail collapse instead.
+   ══════════════════════════════════════════════════════════════════ */
+@media(max-width:820px){
+  body .app-shell .app-sidebar{ display:none !important; }
+  /* Selectors mirror (and out-specify) the !important shell margins in
+     desktop-v2.css, which load later than this file. */
+  html:not([data-sidebar-collapsed="true"])[data-sidebar-position="left"] body .app-shell .app-main,
+  html:not([data-sidebar-collapsed="true"])[data-sidebar-position="right"] body .app-shell .app-main,
+  html[data-sidebar-collapsed="true"][data-sidebar-position="left"] body .app-shell .app-main,
+  html[data-sidebar-collapsed="true"][data-sidebar-position="right"] body .app-shell .app-main,
+  body .app-shell .app-main{ margin:0 !important; }
+  /* Desktop-v2 pins the Tasbih count at 88px; at phone width it overflowed the ring. */
+  body .tasbih-count{ font-size:64px !important; }
+}
 
 /* Home-specific corrections over the app-wide mobile header rules. */

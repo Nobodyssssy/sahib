@@ -19,6 +19,7 @@ The repository rename preserves the `adkar-db` IndexedDB database, local-storage
 ## Features
 
 - Adhkar collections, focused sessions, progress and favorites.
+- Quran reader: complete offline Uthmani text (Hafs ʿan ʿĀṣim) with Tajweed colour coding, adjustable text size, persisted position, and streamed/downloadable audio for nine Ḥafṣ reciters — Mishary Alafasy, Mahmoud Khalil Al-Husary, Abdul Rahman Al-Sudais, Saud Al-Shuraim, Maher Al-Muaiqly, Abdul Basit Abdus Samad and Hani Ar-Rifai (murattal), plus the ḥadr recitations of Amr Al-Basati and Yasser Salama. Local audio files under `audio-library/` or `assets/audio/` are played first when present (see [Quran sources](docs/QURAN-SOURCES.md)).
 - Prayer times with AlAdhan, local Adhan.js calculations, monthly caching, calculation settings, adjustments and CSV timetable tools.
 - A Maghrib-to-Maghrib daily cycle with proportional scenery, night thirds, an Islamic-midnight marker and approximate restricted-prayer windows.
 - Daily practices and reminders, Hijri calendar, the 99 Names and digital tasbih.

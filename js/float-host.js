@@ -32,7 +32,8 @@
     if (!sessionOpen()) return { ...base, text: base.language === 'ar' ? 'اضغط للبدء' : 'Press the circle to start', count: 0, target: 1 };
     if (sessIdx >= sessItems.length) return { ...base, text: '', count: 0, target: 1, finished: true };
     const d = sessItems[sessIdx];
-    return { ...base, text: d.arabic, count: counters[ctrKey(d)] || 0, target: d.repeat || 1, position: `${sessIdx + 1} / ${sessItems.length}` };
+    return { ...base, text: d.arabic, translit: d.transliteration || '', source: String(d.hadith || '').replace(/<[^>]+>/g, '').trim(), count: counters[ctrKey(d)] || 0, target: d.repeat || 1, position: `${sessIdx + 1} / ${sessItems.length}`,
+      index: sessIdx, total: sessItems.length, title: (typeof getCat === 'function' && getCat(currentCat)?.ar) || '' };
   }
 
   async function publish(kind, force){
@@ -85,6 +86,7 @@
       const d = sessItems[sessIdx];
       if (action === 'plus') await sessionTap(d.id, d.repeat);
       if (action === 'minus') await sessionUndo();
+      if (action === 'reset') { counters[ctrKey(d)] = 0; persistCounters(); renderSessionStep(); }
       if (action === 'next') sessionNext();
       if (action === 'prev') sessionPrev();
     }

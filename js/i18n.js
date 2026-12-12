@@ -375,7 +375,7 @@ Search your adhkar…|ابحث في الأذكار…`;
   }
   return value;
  }
- const protectedSelector='script,style,svg,textarea,code,pre,[data-no-i18n],[lang="ar"]:not(html),.arabic-big,.translit-swap,.session-arabic,.adkar-text,.src-text,.quote-text,.asma-detail-ar,.asma-detail-tafsir,.asma-detail-about,.asma-detail-quran,.book-cover,.garden-book-cover,.reader-body,.book-title,.book-author,.book-detail-title,.book-detail-desc,.asma-card-ar,.asma-card-sub,.asma-detail-translit,.asma-detail-meaning,.quote-tafsir-body,.day-repartition,.hijri-month-title,.hijri-weekday,.books-title,.books-subtitle,.books-list-title,.book-cat-badge';
+ const protectedSelector='script,style,svg,textarea,code,pre,[data-no-i18n],[lang="ar"]:not(html),.arabic-big,.translit-swap,.session-arabic,.adkar-text,.src-text,.quote-text,.asma-detail-ar,.asma-detail-tafsir,.asma-detail-about,.asma-detail-quran,.book-cover,.garden-book-cover,.reader-body,.book-title,.book-author,.book-detail-title,.book-detail-desc,.asma-card-ar,.asma-card-sub,.asma-detail-translit,.asma-detail-meaning,.quote-tafsir-body,.day-repartition,.hijri-month-title,.hijri-weekday,.books-title,.books-subtitle,.books-list-title,.book-cat-badge,.quran-text,.quran-bismillah,.quran-head-ar';
  function translateNode(node){
   if(node.parentElement?.closest(protectedSelector))return;
   const current=node.nodeValue,previous=originals.get(node);const source=previous&&current===previous.last?previous.source:current;

@@ -279,6 +279,7 @@ Malaysia — JAKIM|ماليزيا — جاكيم
 Tunisia|تونس
 Indonesia — KEMENAG|إندونيسيا — وزارة الشؤون الدينية
 Morocco|المغرب
+Maghrib|المغرب
 Portugal|البرتغال
 Jordan|الأردن
 Shia Ithna-Ashari|الشيعة الاثنا عشرية

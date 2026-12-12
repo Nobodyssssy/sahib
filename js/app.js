@@ -272,6 +272,7 @@ const SHELL_VIEW_MAP = {
   'view-favs':    { nav: 'cats',    title: 'Favorites', sub: 'Saved adhkar' },
   'view-fav-books': { nav: 'books', title: 'Favorite books', sub: 'Saved library items' },
   'view-search':  { nav: 'search',  title: 'Search',  sub: 'All adhkar' },
+  'view-quran':   { nav: 'quran',   title: 'Quran',   sub: "Hafs reading · Tajweed colours" },
   'view-prayer':  { nav: 'prayer',  title: 'Prayer',  sub: 'Times, countdown and daily cycle' },
   'view-hijri':   { nav: 'hijri',   title: 'Hijri Calendar', sub: 'Islamic dates and events' },
   'view-asma':    { nav: 'asma',    title: '99 Names of Allah', sub: 'Asma al-Husna' },

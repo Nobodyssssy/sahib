@@ -63,7 +63,10 @@ async function _persistAsmaSrs(){
   await Promise.all([store.setMeta('asma-srs', _asmaSrs), store.setMeta('asma-memorized', [..._memorizedSet])]);
 }
 
-function getAsmaSrs(){ return _asmaSrs || {}; }
+/* Progress for names in the current list only. Entries for names no longer listed stay saved. */
+function getAsmaSrs(){
+  return Object.fromEntries(Object.entries(_asmaSrs || {}).filter(([id]) => getAsmaById(Number(id))));
+}
 
 /* Record one flashcard answer. */
 async function gradeAsma(id, correct){
@@ -95,7 +98,7 @@ async function toggleMemorized(id){
 }
 
 function getMemorizedCount(){
-  return _memorizedSet ? _memorizedSet.size : 0;
+  return _memorizedSet ? ASMA_NAMES.filter(n => _memorizedSet.has(n.id)).length : 0;
 }
 
 /* ── Filter helpers ── */
