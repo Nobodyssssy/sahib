@@ -5,6 +5,8 @@ import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.components as PlasmaComponents
 import org.kde.plasma.plasma5support as P5Support
 import org.kde.kirigami as Kirigami
+import QtCore
+import Qt.labs.folderlistmodel
 import "logic.js" as Logic
 
 PlasmoidItem {
@@ -95,17 +97,44 @@ PlasmoidItem {
         onNewData: (source, data) => disconnectSource(source)
     }
 
+    // One timer that wakes when the panel text can next change (Logic.nextTickMs): every second only
+    // while seconds are shown, otherwise on the minute step. No per-second work when nothing changes.
+    function tick() {
+        root.nowMs = Date.now()
+        ticker.interval = Logic.nextTickMs(root.snap, root.nowMs, root.cfg,
+            Plasmoid.configuration.compactShows === "alternate" && Plasmoid.configuration.layout === "compact"
+                ? Math.max(2, Plasmoid.configuration.alternateSeconds) : 0)
+        ticker.restart()
+    }
+    onSnapChanged: tick()
+    Connections {
+        target: Plasmoid.configuration
+        function onValueChanged() { root.tick() }
+    }
     Timer {
-        interval: 1000
+        id: ticker
+        repeat: false
+        onTriggered: root.tick()
+    }
+    Component.onCompleted: tick()
+
+    // The snapshot is read when the file changes (watcher below); this is only a 60 s safety net.
+    Timer {
+        interval: 60000
         repeat: true
         running: true
         triggeredOnStart: true
-        property int ticks: 0
-        onTriggered: {
-            root.nowMs = Date.now()
-            if (ticks++ % 2 === 0)
-                reader.connectSource(root.readCommand)
-        }
+        onTriggered: reader.connectSource(root.readCommand)
+    }
+
+    // The app replaces widget-state.json atomically (temp + rename) on every change and on its 60 s
+    // heartbeat; the folder watcher (inotify) sees that, so the widget reads it only then.
+    FolderListModel {
+        folder: StandardPaths.writableLocation(StandardPaths.GenericDataLocation) + "/sahib"
+        nameFilters: ["widget-state.json"]
+        showDirs: false
+        onDataChanged: reader.connectSource(root.readCommand)
+        onRowsInserted: reader.connectSource(root.readCommand)
     }
 
     compactRepresentation: MouseArea {

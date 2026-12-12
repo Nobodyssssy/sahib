@@ -227,3 +227,42 @@ function lineText(m, style) {
     if (style === "countdownOnly") return { name: "", text: m.value }
     return { name: m.name, text: timed }
 }
+
+// Milliseconds until anything the panel shows can change, so the widget wakes only then: every second
+// while seconds are on screen, otherwise at the next whole-minute step of the countdown or elapsed time,
+// the alternate-layout swap or the moment the snapshot goes stale. At most 60 s. `period` is the
+// alternate swap in seconds (0 = not alternating).
+function nextTickMs(snap, nowMs, cfg, period) {
+    var MIN = 60000, SLACK = 15
+    if (isStale(snap, nowMs))
+        return MIN
+    var seconds = secondsPolicy(cfg.seconds, snap)
+    var stepIn = function (ms, step) { return ms - (Math.ceil(ms / step) - 1) * step }   // until ceil(ms/step) drops
+    var stepSince = function (ms, step) { return step - (((ms % step) + step) % step) }  // until floor(ms/step) rises
+    var cands = [snap.updatedAt + 150001 - nowMs]
+    var left = snap.next ? snap.next.at - nowMs : -1
+    if (left > 0)
+        cands.push(stepIn(left, MIN))
+    var m = model(snap, nowMs, cfg)
+    if (m.state === "next") {
+        var withSecs = seconds === "always" || (seconds === "last10" && left <= 600000)
+        if (withSecs && !(cfg.format === "words" && left > 3600000))
+            cands.push(stepIn(left, 1000))
+        else if (withSecs)
+            cands.push(stepIn(left + 1000, MIN))  // "1 h 23 min" from whole seconds: flips 1 s before the minute
+        if (period > 0 && m.phase === "quiet")
+            cands.push(stepSince(nowMs, period * 1000))
+    } else if (m.state === "entered") {
+        var e = lastEntered(snap, nowMs, cfg.elapsedMinutes === undefined ? 10 : cfg.elapsedMinutes)
+        if (e) {
+            var since = nowMs - e.at
+            if (since >= 60000 && seconds !== "never" && cfg.format === "digital")
+                cands.push(stepSince(since, 1000))
+            cands.push(stepSince(since, MIN))
+        }
+    }
+    var best = MIN
+    for (var i = 0; i < cands.length; i++)
+        if (cands[i] > 0 && cands[i] < best) best = cands[i]
+    return Math.max(50, Math.min(MIN, best + SLACK))
+}

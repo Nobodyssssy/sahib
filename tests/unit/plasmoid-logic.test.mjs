@@ -10,7 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const file = path.join(root, 'packaging', 'plasma', 'org.sahib.nextprayer', 'contents', 'ui', 'logic.js');
 const ctx = vm.createContext({});
 vm.runInContext(fs.readFileSync(file, 'utf8').replace('.pragma library', ''), ctx);
-const { countdown, parse, isStale, view, progressText, elapsed, dayRows, compact } = ctx;
+const { countdown, parse, isStale, view, progressText, elapsed, dayRows, compact, nextTickMs } = ctx;
 
 const T = 1_800_000_000_000;
 const snap = (extra = {}) => ({ version: 1, updatedAt: T - 5000, leadMinutes: 10, phase: 'quiet', next: { name: 'Asr', nameAr: 'العصر', at: T, clock: '15:30' }, entered: null, adhkar: { morning: { done: 3, total: 7 }, evening: { done: 0, total: 5 } }, ...extra });
@@ -216,4 +216,46 @@ test('single line puts the label word between the name and the timer', () => {
   assert.equal(ctx.lineText(next, 'countdownOnly').text, '01:27');
   assert.equal(ctx.lineText({ ...next, state: 'entered', label: 'Since', value: '+00:10' }, 'countdown').text, 'since 00:10');
   assert.equal(ctx.lineText({ ...next, label: '' }, 'countdown').text, '01:27');
+});
+
+// The widget wakes only at nextTickMs. Simulate that timer over 25 minutes around a prayer and check that
+// nothing on screen changes between two wake-ups (a change may show at most ~16 ms late).
+test('nextTickMs: the adaptive timer never misses a visible change and stays quiet otherwise', () => {
+  const day = { prayers: [
+    { name: 'Dhuhr', at: T - 3 * 3_600_000, clock: '12:30' },
+    { name: 'Asr', at: T, clock: '15:30' },
+    { name: 'Maghrib', at: T + 2 * 3_600_000, clock: '17:30' } ] };
+  const s0 = snap({ today: day, showSeconds: false });
+  const render = (s, x, cfg, period) => {
+    const m = model(s, x, cfg);
+    return JSON.stringify([m, period ? compactSide(m, 'alternate', x, period) : '',
+      dayRows(s, x, false).map((r) => r.status)]);
+  };
+  const cases = [
+    { seconds: 'never', format: 'digital' }, { seconds: 'always', format: 'digital' },
+    { seconds: 'last10', format: 'digital' }, { seconds: 'follow', format: 'words' },
+    { seconds: 'always', format: 'words' }, { seconds: 'never', format: 'minutes', period: 5 } ];
+  for (const c of cases) {
+    const cf = { format: c.format, seconds: c.seconds, labelStyle: 'after', leadMinutes: 10, blinkMinutes: 3, elapsedMinutes: 10 };
+    let a = T - 15 * 60_000 - 437, wakes = 0;
+    while (a < T + 11 * 60_000) {
+      // keep the snapshot fresh, as the app's heartbeat does; it switches to the next prayer after Asr
+      const s = { ...s0, updatedAt: a - 1000, next: a >= T ? day.prayers[2] : day.prayers[1] };
+      const d = nextTickMs(s, a, cf, c.period || 0);
+      assert.ok(d >= 50 && d <= 60_015, `delay ${d}`);
+      const want = render(s, a, cf, c.period);
+      for (let x = a; x < a + d - 16; x += 250)
+        assert.equal(render(s, x, cf, c.period), want, `${JSON.stringify(c)} changed at +${x - a} ms after a wake at ${a - T}`);
+      a += d; wakes++;
+    }
+    if (c.seconds === 'never') assert.ok(wakes < 26 * (c.period ? 13 : 1) + 5, `${wakes} wake-ups for minute display`);
+  }
+});
+
+test('nextTickMs: minute display wakes once a minute; stale snapshot waits a minute', () => {
+  const s = snap({ showSeconds: false, updatedAt: T - 3_600_000 + 1000 });
+  const cf = { format: 'digital', seconds: 'never', labelStyle: 'after', leadMinutes: 10, blinkMinutes: 3, elapsedMinutes: 10 };
+  assert.equal(nextTickMs(s, T - 3_600_000 + 30_000, cf, 0), 30_015);
+  assert.equal(nextTickMs(snap({ updatedAt: T - 200_000 }), T, cf, 0), 60_000);
+  assert.equal(nextTickMs(null, T, cf, 0), 60_000);
 });
