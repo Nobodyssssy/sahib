@@ -5,12 +5,12 @@
 #   sudo pacman -U sahib-*.pkg.tar.zst
 pkgname=sahib
 pkgver=0.3.0
-pkgrel=4
+pkgrel=25
 pkgdesc='Sahib - Islamic daily companion: prayer times, adhkar, tray reminders (Tauri, native Linux build)'
 arch=('x86_64')
 url='https://github.com/Nobodyssssy/sahib'
 license=('custom')
-depends=('webkit2gtk-4.1' 'gtk3' 'libappindicator-gtk3' 'alsa-lib' 'openssl' 'librsvg')
+depends=('webkit2gtk-4.1' 'gst-plugins-base' 'gst-plugins-good' 'gtk3' 'libappindicator-gtk3' 'alsa-lib' 'openssl' 'librsvg')
 optdepends=('pipewire-alsa: audio through PipeWire'
             'plasma-workspace: panel widget (Plasma 6)'
             'libnotify: desktop notifications')

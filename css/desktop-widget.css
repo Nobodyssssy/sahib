@@ -116,6 +116,9 @@ html.lx-panel .widget-hero::before, html.lx-panel .widget-hero::after { display:
 html.lx-panel .widget-landmark { display: none !important; }
 html.lx-panel #widget-name { font: 700 24px/1.15 system-ui, sans-serif !important; color: var(--widget-text) !important; letter-spacing: -.01em; }
 html.lx-panel .widget-hero p, html.lx-panel .widget-date { font-size: 12px !important; color: var(--widget-muted) !important; }
+/* Linux panel: no landmark drawing, so the place name may use the whole column and wrap once (was cut at 205px). */
+html.lx-panel .widget-hero p { max-width: none !important; white-space: normal !important; align-items: flex-start; }
+html.lx-panel .widget-hero p #widget-location { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 html.lx-panel #widget-clock { font: 700 24px/1.15 system-ui, sans-serif !important; color: var(--widget-text) !important; font-variant-numeric: tabular-nums; }
 html.lx-panel #widget-countdown { font: 600 13px system-ui, sans-serif !important; color: var(--widget-accent) !important; background: transparent !important; border: 0 !important; padding: 0 !important; font-variant-numeric: tabular-nums; }
 html.lx-panel .widget-timetable { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; }

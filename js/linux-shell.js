@@ -21,6 +21,27 @@
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
   };
 
+
+  /* ── Screen size: scale the page up on big windows ──
+     The layouts are built for roughly 900-1700 CSS px. On a 1440p / 4K display the window can be 2560 px wide,
+     so the page is zoomed (a real WebKit page zoom, so vh and media queries stay consistent) to keep text and
+     controls a comfortable size: width / 1600, in steps of 0.05, never below 1 or above 1.5. The default
+     1440 px window stays at 1. Override with localStorage 'sahib-ui-zoom' (a number such as 1.25, or 'auto'). */
+  const webview = tauri?.webview?.getCurrentWebview?.();
+  let zoomNow = 1, zoomTimer = 0;
+  async function autoZoom() {
+    if (!webview?.setZoom || !win) return;
+    try {
+      const pref = localStorage.getItem('sahib-ui-zoom');
+      let z;
+      if (pref && pref !== 'auto' && Number(pref) > 0) z = Math.min(2, Math.max(0.75, Number(pref)));
+      else { const size = await win.outerSize(), scale = await win.scaleFactor(); z = Math.min(1.5, Math.max(1, Math.round((size.width / scale) / 1600 * 20) / 20)); }
+      if (Math.abs(z - zoomNow) > 0.001) { zoomNow = z; await webview.setZoom(z); }
+    } catch (e) { /* zoom is optional */ }
+  }
+  window.addEventListener('resize', () => { clearTimeout(zoomTimer); zoomTimer = setTimeout(autoZoom, 250); });
+  autoZoom();
+
   /* ── Title bar ── */
   const bar = document.createElement('header');
   bar.className = 'lx-bar';
@@ -64,7 +85,8 @@
   });
 
   const act = {
-    tray: () => win?.hide(),
+    // Rust unloads the hidden page after a while to save memory (src-tauri/src/linux/unload.rs).
+    tray: () => win?.hide().then(() => tauri.core.invoke('desktop_experiment', { action: 'hidden', snapshot: null })),
     min: () => win?.minimize(),
     max: () => win?.toggleMaximize(),
     close: () => win?.close(),

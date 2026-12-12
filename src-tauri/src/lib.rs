@@ -220,6 +220,10 @@ fn show_main(app: &tauri::AppHandle) {
         experiment::open_main(app, true, None);
         return;
     }
+    #[cfg(target_os = "linux")]
+    if linux::unload::open_main(app, None) {
+        return;
+    }
     if let Some(w) = app.get_webview_window("main") {
         placement::place_main(app, &w, false);
         let _ = w.show();
@@ -1242,8 +1246,15 @@ fn desktop_widget_action(
         }
         #[cfg(not(feature = "native-widget-experiment"))]
         {
-            show_main(&app);
-            let _ = app.emit_to("main", "sahib:widget-open", &action);
+            // Linux: an unloaded page gets the action once it has loaded.
+            #[cfg(target_os = "linux")]
+            let loading = linux::unload::open_main(&app, Some(&action));
+            #[cfg(not(target_os = "linux"))]
+            let loading = false;
+            if !loading {
+                show_main(&app);
+                let _ = app.emit_to("main", "sahib:widget-open", &action);
+            }
         }
     }
     if action == "refresh" {
@@ -1365,7 +1376,11 @@ fn desktop_experiment(
     {
         experiment::command(window, app, &action, snapshot)
     }
-    #[cfg(not(feature = "native-widget-experiment"))]
+    #[cfg(all(not(feature = "native-widget-experiment"), target_os = "linux"))]
+    {
+        linux::unload::command(window, app, &action, snapshot)
+    }
+    #[cfg(all(not(feature = "native-widget-experiment"), not(target_os = "linux")))]
     {
         let _ = (window, app, action, snapshot);
         Ok(serde_json::json!({"enabled":false}))
@@ -1521,6 +1536,8 @@ fn start_scheduler(app: tauri::AppHandle) -> std::thread::JoinHandle<()> {
                     let _ = app.emit_to("main", "sahib:clock-changed", ());
                     #[cfg(feature = "native-widget-experiment")]
                     experiment::request_refresh(&app);
+                    #[cfg(target_os = "linux")]
+                    linux::unload::refresh(&app);
                 }
                 zone = next;
                 zone_at = now + 60000;
@@ -1661,6 +1678,8 @@ fn start_scheduler(app: tauri::AppHandle) -> std::thread::JoinHandle<()> {
                 let _ = app.emit_to("main", "sahib:refresh-schedule", ());
                 #[cfg(feature = "native-widget-experiment")]
                 experiment::request_refresh(&app);
+                #[cfg(target_os = "linux")]
+                linux::unload::refresh(&app);
                 refresh_at = now + 6 * 60 * 60 * 1000;
             }
             let wait = {
@@ -1762,9 +1781,16 @@ pub fn run() {
             });
             #[cfg(feature = "native-widget-experiment")]
             app.manage(experiment::State::default());
+            #[cfg(target_os = "linux")]
+            app.manage(linux::unload::State::default());
             #[cfg(feature = "native-widget-experiment")]
             { app.manage(native_widget::State::default());native_widget::init(app.handle());experiment::start_qa_control(app.handle()); }
             for config in &app.config().app.windows {
+                // Linux: the prayer panel page is built when it is opened (linux::panel::toggle), not kept hidden.
+                #[cfg(target_os = "linux")]
+                if config.label == "widget" {
+                    continue;
+                }
                 #[cfg(feature = "native-widget-experiment")]
                 if experiment::mode()!="keep" && (config.label=="widget"&&(!prefs.widget_visible||prefs.widget_mode=="taskbar"&&prefs.widget_renderer!="web"&&experiment::mode()=="native") || config.label=="main"&&prefs.start_minimized) {continue;}
                 let h = app.handle().clone();
@@ -1803,6 +1829,10 @@ pub fn run() {
                         }
                     })
                     .build()?;
+            }
+            #[cfg(target_os = "linux")]
+            if let Some(main) = app.get_webview_window("main") {
+                linux::unload::lean(&main);
             }
             let menu = make_menu(app.handle(), ar)?;
             #[cfg(not(feature = "brand-preview"))]
@@ -1889,7 +1919,14 @@ pub fn run() {
         .on_window_event(|window, event| {
             if widget_watch::quiescing() { return; }
             // Floating windows just close: no close-to-tray, and never an app exit.
-            if window.label().starts_with("float-") { return; }
+            if window.label().starts_with("float-") {
+                // Linux: the hidden main page stayed loaded for the float's counts; it may go now.
+                #[cfg(target_os = "linux")]
+                if matches!(event, WindowEvent::Destroyed) {
+                    linux::unload::schedule(window.app_handle());
+                }
+                return;
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
                 let state = app.state::<DesktopState>();
@@ -1899,9 +1936,17 @@ pub fn run() {
                     d.prefs.widget_visible = false;
                     let _ = state.save(&d);
                     let _ = window.hide();
+                    #[cfg(target_os = "linux")]
+                    if window.label() == "widget" {
+                        linux::unload::drop_panel(app);
+                    }
                 } else if d.prefs.close_to_tray {
                     api.prevent_close();
                     let _ = window.hide();
+                    #[cfg(target_os = "linux")]
+                    if window.label() == "main" {
+                        linux::unload::schedule(app);
+                    }
                     #[cfg(feature = "native-widget-experiment")]
                     if experiment::mode() != "keep" {
                         app.state::<experiment::State>().retiring.store(true,Ordering::Relaxed);
@@ -1953,6 +1998,14 @@ pub fn run() {
                 // Keep intentional idle WebView retirement alive, never a real exit.
                 if experiment::mode()!="keep" && !widget_watch::STOPPING.load(Ordering::Acquire)
                     && HEADLESS_RETIREMENT.swap(false, Ordering::AcqRel) { api.prevent_exit(); return; }
+            }
+            // Linux: unloading the last page (main or panel) is not an exit; the tray keeps running.
+            #[cfg(target_os = "linux")]
+            if let tauri::RunEvent::ExitRequested{code:None,api,..}=&event {
+                if !widget_watch::STOPPING.load(Ordering::Acquire) && HEADLESS_RETIREMENT.swap(false, Ordering::AcqRel) {
+                    api.prevent_exit();
+                    return;
+                }
             }
             if let tauri::RunEvent::ExitRequested{code,api,..}=&event {
                 if !SHUTDOWN_READY.load(Ordering::Acquire) { api.prevent_exit(); }

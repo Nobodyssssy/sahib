@@ -9,7 +9,35 @@
 use std::{path::PathBuf, process::Command, thread, time::Duration};
 use tauri::Manager;
 
-const SCRIPT_NAME: &str = "sahib-panel";
+const PANEL_SCRIPT: &str = "sahib-panel";
+const KEEP_ABOVE_SCRIPT: &str = "sahib-keep-above";
+
+/// Latest run per script name. A newer run of the same script replaces the older one at once, and an
+/// older run must not unload it. (One global lock held for two seconds made quick clicks queue up, so
+/// the panel stayed where it was mapped until its turn came.)
+static GENERATIONS: std::sync::Mutex<Vec<(&'static str, u64)>> = std::sync::Mutex::new(Vec::new());
+
+fn bump(name: &'static str) -> u64 {
+    let mut gens = GENERATIONS.lock().unwrap_or_else(|e| e.into_inner());
+    match gens.iter_mut().find(|(n, _)| *n == name) {
+        Some((_, g)) => {
+            *g += 1;
+            *g
+        }
+        None => {
+            gens.push((name, 1));
+            1
+        }
+    }
+}
+
+fn is_latest(name: &str, generation: u64) -> bool {
+    GENERATIONS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .any(|(n, g)| *n == name && *g == generation)
+}
 
 fn gdbus(args: &[&str]) -> Option<String> {
     let out = Command::new("gdbus")
@@ -22,13 +50,13 @@ fn gdbus(args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-fn unload() {
+fn unload(name: &str) {
     let _ = gdbus(&[
         "--object-path",
         "/Scripting",
         "--method",
         "org.kde.kwin.Scripting.unloadScript",
-        SCRIPT_NAME,
+        name,
     ]);
 }
 
@@ -82,50 +110,58 @@ pub fn present(app: &tauri::AppHandle) {
         let output = std::env::var("SAHIB_PANEL_OUTPUT").ok();
         #[cfg(not(any(debug_assertions, feature = "desktop-qa")))]
         let output: Option<String> = None;
-        run(&script(std::process::id(), &title, output.as_deref()));
+        run(PANEL_SCRIPT, &script(std::process::id(), &title, output.as_deref()));
     });
 }
 
-/// Loads `source` into KWin, runs it, and unloads it two seconds later. Blocks.
-fn run(source: &str) {
-    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _guard = ONE_AT_A_TIME.lock();
+/// Loads `source` into KWin under `name`, runs it, and unloads it two seconds later unless a newer
+/// run of the same name has replaced it by then. Blocks the calling thread only.
+fn run(name: &'static str, source: &str) {
+    // Load/unload must not interleave between two runs; the two-second wait happens outside this lock.
+    static LOADING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let generation = bump(name);
     let dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    let path = dir.join(format!("sahib-panel-{}.js", std::process::id()));
-    if std::fs::write(&path, source).is_err() {
-        return;
-    }
-    unload();
-    let path_arg = path.to_string_lossy().into_owned();
-    let id = gdbus(&[
-        "--object-path",
-        "/Scripting",
-        "--method",
-        "org.kde.kwin.Scripting.loadScript",
-        &path_arg,
-        SCRIPT_NAME,
-    ])
-    .and_then(|s| {
-        s.trim_matches(|c: char| !c.is_ascii_digit() && c != '-')
-            .parse::<i32>()
-            .ok()
-    });
-    match id {
-        Some(id) if id >= 0 => {
-            let _ = gdbus(&[
-                "--object-path",
-                &format!("/Scripting/Script{id}"),
-                "--method",
-                "org.kde.kwin.Script.run",
-            ]);
+    let path = dir.join(format!("{name}-{}-{generation}.js", std::process::id()));
+    {
+        let _guard = LOADING.lock().unwrap_or_else(|e| e.into_inner());
+        if !is_latest(name, generation) || std::fs::write(&path, source).is_err() {
+            return;
         }
-        _ => eprintln!("[panel] KWin script not loaded"),
+        unload(name);
+        let path_arg = path.to_string_lossy().into_owned();
+        let id = gdbus(&[
+            "--object-path",
+            "/Scripting",
+            "--method",
+            "org.kde.kwin.Scripting.loadScript",
+            &path_arg,
+            name,
+        ])
+        .and_then(|s| {
+            s.trim_matches(|c: char| !c.is_ascii_digit() && c != '-')
+                .parse::<i32>()
+                .ok()
+        });
+        match id {
+            Some(id) if id >= 0 => {
+                let _ = gdbus(&[
+                    "--object-path",
+                    &format!("/Scripting/Script{id}"),
+                    "--method",
+                    "org.kde.kwin.Script.run",
+                ]);
+            }
+            _ => eprintln!("[panel] KWin script not loaded"),
+        }
     }
     // Long enough for the window to map and fit its content; then the user may move it freely.
     thread::sleep(Duration::from_secs(2));
-    unload();
+    let _guard = LOADING.lock().unwrap_or_else(|e| e.into_inner());
+    if is_latest(name, generation) {
+        unload(name);
+    }
     let _ = std::fs::remove_file(&path);
 }
 
@@ -134,7 +170,7 @@ pub fn keep_above(title: String, pinned: bool) {
     let pid = std::process::id();
     let title = serde_json::to_string(&title).unwrap_or_default();
     thread::spawn(move || {
-        run(&format!(
+        run(KEEP_ABOVE_SCRIPT, &format!(
             "workspace.windowList().filter(w => w.pid === {pid} && w.caption.startsWith({title})).forEach(w => w.keepAbove = {pinned});\n"
         ));
     });
@@ -149,5 +185,15 @@ mod tests {
             s.starts_with("const pid = 42, title = \"Sahib \\\"x\\\"\", wanted = \"HDMI-A-2\";")
         );
         assert!(super::script(1, "t", None).contains("wanted = null;"));
+    }
+
+    #[test]
+    fn a_newer_run_supersedes_an_older_one_per_name() {
+        let a = super::bump("test-a");
+        let b = super::bump("test-a");
+        let other = super::bump("test-b");
+        assert!(!super::is_latest("test-a", a));
+        assert!(super::is_latest("test-a", b));
+        assert!(super::is_latest("test-b", other));
     }
 }

@@ -168,10 +168,13 @@ window.SahibDesktop=(()=>{
    await window.__TAURI__.event.listen('sahib:desktop-error',event=>error(event.payload));
    await window.__TAURI__.event.listen('sahib:desktop-alert',event=>toast(event.payload.body,'bell'));
    await window.__TAURI__.event.listen('sahib:widget-open',event=>event.payload==='settings'?openSettings('desktop'):event.payload==='timetable'?document.querySelector('[data-nav=prayer]').click():openPracticeView('today'));
+   /* Media the page plays itself (Quran, names, previews), often detached Audio objects: never unload while one plays. */
+   const pageMedia=new Set();{const play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(...args){pageMedia.add(this);return play.apply(this,args);};}
+   const mediaPlaying=()=>[...pageMedia].some(m=>!m.paused&&!m.ended);
    const experiment=await invoke('desktop_experiment',{action:'ready',snapshot:null});
    if(experiment.enabled){
     /* A page restored after the window was unloaded must be rendered by its own opener (the one the sidebar uses); a bare showView() leaves lazily rendered pages such as Practice empty. */
-    const restoreView=id=>{const open={'view-home':()=>goHomeView(),'view-practice':()=>openPracticeView('today'),'view-prayer':()=>openPrayerView(),'view-hijri':()=>openHijriView(),'view-asma':()=>openAsmaView(),'view-books':()=>openBooksView(),'view-tasbih':()=>openTasbihView()}[id];try{if(open)open();else showView(id);}catch(error){console.warn('[desktop] restore failed',id,error);showView(id);}};
+    const restoreView=id=>{const open={'view-home':()=>goHomeView(),'view-practice':()=>openPracticeView('today'),'view-prayer':()=>openPrayerView(),'view-hijri':()=>openHijriView(),'view-asma':()=>openAsmaView(),'view-books':()=>openBooksView(),'view-quran':()=>openQuranView(),'view-tasbih':()=>openTasbihView()}[id];try{if(open)open();else showView(id);}catch(error){console.warn('[desktop] restore failed',id,error);showView(id);}};
     const route=action=>action==='settings'?openSettings('desktop'):action==='timetable'?document.querySelector('[data-nav=prayer]').click():action==='practice'?openPracticeView('today'):null;
     if(!experiment.refreshing){
      const saved=experiment.snapshot;
@@ -186,7 +189,7 @@ window.SahibDesktop=(()=>{
      if(retiring)return;retiring=true;clearTimeout(timer);
      try{
       // Keep an unfinished editor alive rather than silently discarding its draft.
-      if(pendingImports||document.querySelector('#ov-form.open,#ov-editcat.open,#session-overlay.open,#reader-overlay.open')){retiring=false;return;}
+      if(pendingImports||mediaPlaying()||document.querySelector('#ov-form.open,#ov-editcat.open,#session-overlay.open,#reader-overlay.open')){retiring=false;return;}
       const deadline=Date.now()+30000;while(busy&&Date.now()<deadline)await new Promise(r=>setTimeout(r,50));
       if(busy)throw Error('Schedule preparation still running; main view kept loaded');
       await sync();clearTimeout(timer);

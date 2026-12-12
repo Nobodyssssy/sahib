@@ -46,6 +46,9 @@ pub fn open(app: &tauri::AppHandle, kind: &str) -> Result<(), String> {
         let _ = window.set_focus();
         return Ok(());
     }
+    // The main page owns the counts: load it (hidden) if it was unloaded to save memory.
+    #[cfg(target_os = "linux")]
+    super::unload::ensure_loaded(app);
     let title = if kind == "tasbih" { "Sahib · Tasbih" } else { "Sahib · Adhkar" };
     WebviewWindowBuilder::new(app, label, WebviewUrl::App(match category {
         // A new window asks for its session with its first message (the main page may still be loading).

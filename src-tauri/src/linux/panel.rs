@@ -9,6 +9,16 @@ use tauri::Manager;
 /// Linux: the same prayer panel Windows opens from its taskbar widget (desktop-widget.html), shown as a
 /// normal window. Opened by the Plasma widget (`sahib-desktop --widget`) and the tray menu; a second call hides it.
 pub fn toggle(app: &tauri::AppHandle) {
+    // Several clicks in quick succession: act on the first, drop the rest until the panel has settled.
+    static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+    {
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        let now = std::time::Instant::now();
+        if last.is_some_and(|t| too_soon(now.duration_since(t))) {
+            return;
+        }
+        *last = Some(now);
+    }
     let state = app.state::<DesktopState>();
     let showing = app
         .get_webview_window("widget")
@@ -49,7 +59,8 @@ pub fn toggle(app: &tauri::AppHandle) {
             emit_state(&ui);
             if let Some(w) = ui.get_webview_window("widget") {
                 let _ = w.set_size(tauri::LogicalSize::new(400.0, height));
-                let _ = w.center();
+                // No center(): KWin places it under the widget (kwin::present); centring first made it
+                // flash, or stay, in the middle of the screen.
                 let _ = w.show();
                 let _ = w.unminimize();
                 let _ = w.set_focus();
@@ -61,6 +72,11 @@ pub fn toggle(app: &tauri::AppHandle) {
     });
 }
 
+/// Toggles closer together than this are extra clicks, not a deliberate close-then-reopen.
+fn too_soon(since_last: std::time::Duration) -> bool {
+    since_last < std::time::Duration::from_millis(350)
+}
+
 /// `apply_widget` on Linux: there is no taskbar card to place, only hide the panel when it is switched off.
 pub fn sync_visibility(app: &tauri::AppHandle, p: &DesktopPrefs) {
     if !p.widget_visible {
@@ -69,6 +85,8 @@ pub fn sync_visibility(app: &tauri::AppHandle, p: &DesktopPrefs) {
                 let _ = w.hide();
             }
         }
+        #[cfg(target_os = "linux")]
+        super::unload::drop_panel(app);
     }
 }
 
@@ -92,5 +110,12 @@ mod tests {
         assert!(!super::closes_on("toggle", false, "widget"));
         assert!(!super::closes_on("refresh", true, "widget"));
         assert!(!super::closes_on("collapse", false, "widget-1"));
+    }
+
+    #[test]
+    fn quick_repeat_clicks_are_dropped() {
+        use std::time::Duration;
+        assert!(super::too_soon(Duration::from_millis(100)));
+        assert!(!super::too_soon(Duration::from_millis(400)));
     }
 }

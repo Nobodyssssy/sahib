@@ -14,3 +14,5 @@ pub mod palette;
 pub mod panel;
 #[cfg(target_os = "linux")]
 pub mod plasmoid;
+#[cfg(target_os = "linux")]
+pub mod unload;

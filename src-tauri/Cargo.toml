@@ -35,6 +35,10 @@ windows = { version = "0.62.2", optional = true, features = ["Win32_Foundation",
 windows-core = { version = "0.62.2", optional = true }
 webview2-com = { version = "0.39.1", optional = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# Same version tauri/wry already use: cache model + ending an unloaded page's web process (src/linux/unload.rs).
+webkit2gtk = { version = "2.0.2", features = ["v2_34"] }
+
 [profile.release]
 codegen-units = 1
 lto = true
