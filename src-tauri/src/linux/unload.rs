@@ -238,14 +238,54 @@ pub fn command(
     }
 }
 
-/// The prayer panel page (~100 MB) is unloaded whenever the panel is hidden; `panel::toggle` builds it again.
+/// How long a closed prayer panel stays loaded: repeated clicks reuse the same window (instant, and
+/// never a window that is half destroyed, which KWin then placed in the middle of the screen).
+const PANEL_IDLE: Duration = Duration::from_secs(180);
+static PANEL_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// The prayer panel page (~100 MB) is unloaded `PANEL_IDLE` after it was hidden; `panel::toggle` builds
+/// it again (or `warm_panel` does, when the pointer reaches the Plasma widget).
 pub fn drop_panel(app: &tauri::AppHandle) {
+    let generation = PANEL_GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
     let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        if let Some(w) = handle.get_webview_window("widget") {
-            if !w.is_visible().unwrap_or(false) {
-                let _ = unload_page(&w);
-            }
+    std::thread::spawn(move || {
+        std::thread::sleep(PANEL_IDLE);
+        if PANEL_GENERATION.load(Ordering::Acquire) != generation {
+            return;
         }
+        let h = handle.clone();
+        let _ = handle.run_on_main_thread(move || {
+            if let Some(w) = h.get_webview_window("widget") {
+                if !w.is_visible().unwrap_or(false) && PANEL_GENERATION.load(Ordering::Acquire) == generation {
+                    let _ = unload_page(&w);
+                }
+            }
+        });
+    });
+}
+
+/// The panel is being shown: keep its page.
+pub fn keep_panel() {
+    PANEL_GENERATION.fetch_add(1, Ordering::AcqRel);
+}
+
+/// `--widget-warm`: the pointer is on the Plasma widget; build the panel page hidden now so the click
+/// that usually follows shows it at once. Unloaded again by `drop_panel` if no click comes.
+pub fn warm_panel(app: &tauri::AppHandle) {
+    if app.get_webview_window("widget").is_some() {
+        if !app.get_webview_window("widget").is_some_and(|w| w.is_visible().unwrap_or(false)) {
+            drop_panel(app); // restart the idle clock
+        }
+        return;
+    }
+    let prefs = {
+        let mut p = app.state::<DesktopState>().disk.lock().unwrap().prefs.clone();
+        p.widget_visible = true; // build it; not saved, nothing is shown
+        p
+    };
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        crate::ensure_widget_windows(&handle, &prefs);
+        drop_panel(&handle);
     });
 }

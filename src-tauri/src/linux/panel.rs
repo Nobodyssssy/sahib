@@ -19,6 +19,8 @@ pub fn toggle(app: &tauri::AppHandle) {
         }
         *last = Some(now);
     }
+    #[cfg(target_os = "linux")]
+    super::unload::keep_panel();
     let state = app.state::<DesktopState>();
     let showing = app
         .get_webview_window("widget")

@@ -1709,6 +1709,11 @@ pub fn run() {
             if args.iter().any(|a| a == "--widget") {
                 return linux::panel::toggle(app);
             }
+            // The pointer reached the Plasma widget: preload the panel so the click opens it at once.
+            #[cfg(target_os = "linux")]
+            if args.iter().any(|a| a == "--widget-warm") {
+                return linux::unload::warm_panel(app);
+            }
             #[cfg(not(windows))]
             if linux::float::from_args(app, &args) {
                 return;
@@ -1862,7 +1867,7 @@ pub fn run() {
             apply_widget(app.handle(), &prefs);
             // Linux: started by the Plasma widget (`--widget`), open only the prayer panel.
             #[cfg(not(windows))]
-            let panel_only = std::env::args().any(|a| a == "--widget" || a.starts_with("--float="));
+            let panel_only = std::env::args().any(|a| a == "--widget" || a == "--widget-warm" || a.starts_with("--float="));
             #[cfg(windows)]
             let panel_only = false;
             if !prefs.start_minimized && !panel_only {
@@ -1871,7 +1876,11 @@ pub fn run() {
             *app.state::<DesktopState>().scheduler_worker.lock().unwrap()=Some(start_scheduler(app.handle().clone()));
             #[cfg(not(windows))]
             if panel_only && !linux::float::from_args(app.handle(), &std::env::args().collect::<Vec<_>>()) {
-                linux::panel::toggle(app.handle());
+                if std::env::args().any(|a| a == "--widget-warm") {
+                    linux::unload::warm_panel(app.handle());
+                } else {
+                    linux::panel::toggle(app.handle());
+                }
             }
             let handle=app.handle().clone();
             let (widget_events, watch)=widget_watch::start();

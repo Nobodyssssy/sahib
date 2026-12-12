@@ -48,6 +48,16 @@ PlasmoidItem {
     function togglePanel() {
         launcher.connectSource("sahib-desktop --widget >/dev/null 2>&1 &")
     }
+    // The pointer is on the widget: Sahib builds the panel page now, so the click shows it at once.
+    // Only while Sahib runs (never starts it), at most once a minute.
+    property double lastWarm: 0
+    function warmPanel() {
+        const now = Date.now()
+        if (Logic.isStale(root.snap, now) || now - lastWarm < 60000)
+            return
+        lastWarm = now
+        launcher.connectSource("sahib-desktop --widget-warm >/dev/null 2>&1 &")
+    }
     // Morning / evening adhkar or the tasbih in Sahib's floating window ("adhkar:sabah", "adhkar:masaa", "tasbih").
     function openFloat(kind) {
         launcher.connectSource("sahib-desktop --float=" + kind + " >/dev/null 2>&1 &")
@@ -145,6 +155,7 @@ PlasmoidItem {
         Layout.preferredHeight: root.vertical ? view.implicitHeight : -1
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
         hoverEnabled: true
+        onContainsMouseChanged: if (containsMouse) root.warmPanel()
         // On press, not click: a click whose pointer moves a little before release (or a light tap
         // on a touchpad) was lost, so the widget felt like it needed a harder click.
         onPressed: mouse => {

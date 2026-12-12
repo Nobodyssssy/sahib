@@ -5,7 +5,7 @@
 #   sudo pacman -U sahib-*.pkg.tar.zst
 pkgname=sahib
 pkgver=0.3.0
-pkgrel=25
+pkgrel=26
 pkgdesc='Sahib - Islamic daily companion: prayer times, adhkar, tray reminders (Tauri, native Linux build)'
 arch=('x86_64')
 url='https://github.com/Nobodyssssy/sahib'
